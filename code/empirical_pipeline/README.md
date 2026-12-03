@@ -113,7 +113,7 @@ existing code).
 10_network_similarity.R           # Table 13, Table 14
 11_switch_event_weights.R         # Figure 7, Figure 7b
 14_cv_decomposition.R             # Exact CV split (fishery riskiness, vessel-specific, diversification), needs rolling_periods/01b_ too
-14_cv_decomposition_owner.R       # Owner-level twin of the above, missing fishery-years as zeros and left out, side by side
+14_cv_decomposition_owner.R       # Owner-level CV split (fishery riskiness, pattern of active years, owner's own)
 ```
 
 `14_cv_decomposition.R` splits each vessel's (or vessel-window's) log CV
@@ -137,46 +137,28 @@ and when a vessel was the only one to fish a fishery that year it falls back
 to the vessel's own revenue. The script prints how much revenue weight that
 fallback carries.
 
-`14_cv_decomposition_owner.R` runs the same split at the owner (permit
-holder) grain, two ways. The first counts a year the owner was active but did
-not fish fishery j as a zero, exactly as `14_` does. The second leaves those
-years out, so each fishery's CV (the owner's and the fleet's) is taken over
-the years the owner actually fished it. Zeros make a switcher look volatile
-within each fishery and well hedged across them, and the two errors cancel in
-CV. Leaving them out keeps the owner-specific factor clean, but the third
-factor (`CV / U`) then also holds the risk of moving between fisheries and can
-exceed 1. Fishery riskiness is the fleet's CV over all of the unit's active
-years in both versions, so in the second version a fourth factor, the
-years-active effect (the fleet's CV over the years the owner was active in
-each fishery divided by its CV over all active years), picks up how much calmer
-the fleet looks in those years (few years, missed closures or calmer
-timing). It is exactly 1 with zeros.
-A fishery fished in only one of a unit's years gets a CV of 0, so the owner's
-side of its risk lands in the third factor and the fleet's side in the
-years-active effect. Both versions run on the same units. It
-reads `ch3_panel.rdata` and `ch3_rolling_owner.rdata` (so
-`rolling_periods/01b_build_rolling_panel_owner.R` must have run) and writes
-`table_cv_decomposition_owner.tex`, `cv_decomposition_shares_owner.csv`,
-`cv_decomposition_by_phi_owner.csv`,
-`cv_decomposition_mode_comparison_owner.csv`,
-`figure_cv_decomposition_by_phi_rolling_owner.png`, and
-`intermediate data/ch3_cv_decomposition_owner.rdata`. On top of the `14_`
-checks it prints a no-gap check (units that fished every fishery in every
-active year must come out identical in both versions) and the revenue weight
-on fisheries fished in only one or two years. Section 8b adds three checks on
-the version with skipped years left out. The fleet-swapped version replaces
-the owner's revenue in each fishery with the fleet series over the same years
-(scaled to the owner's own average there) and splits CV into fishery
-riskiness, the pattern of active years (`CV_swap / U_fleet`) and the owner's
-own volatility (`CV / CV_swap`), a grouping in which short stretches in a
-fishery cancel out. The short-stretch check measures how much a CV over k of n
-active years shrinks, for owners and for the fleet, and what that alone does
-to the years-active effect and the last factor (rolling grain). The
-fleet-size check relates the factors to how many owners are behind each fleet
-series. These write `cv_decomposition_swap_owner.csv`,
-`cv_decomposition_swap_by_phi_owner.csv`,
-`cv_decomposition_short_stretch_owner.csv` and
-`cv_decomposition_fleet_size_owner.csv`.
+`14_cv_decomposition_owner.R` splits each owner's (or owner-window's) CV
+into three factors, `CV = U_fleet * (CV_swap / U_fleet) * (CV / CV_swap)`,
+fishery riskiness, the pattern of active years and the owner's own
+volatility. `CV_swap` is the CV of a fleet-swapped total that keeps the
+owner's fisheries, its years in each and its average level in each, but moves
+with the fleet inside each fishery. Both CVs are over all of the unit's active
+years, so no CV is taken over a single fishery's years and fisheries fished in
+one year need no special handling. The pattern factor is exactly 1 for a
+specialist and at most 1 for a unit with no gap years, which the script
+checks. A placebo built from owner-windows that fished every fishery in every
+year measures the one bias the split has (an owner's luck over a whole
+stretch in a fishery counts as pattern), and the by-Phi table adds the
+predicted bias back. It reads `ch3_panel.rdata` and `ch3_rolling_owner.rdata`
+(so `rolling_periods/01b_build_rolling_panel_owner.R` must have run) and
+writes `table_cv_decomposition_owner.tex`,
+`cv_decomposition_shares_owner.csv`, `cv_decomposition_by_phi_owner.csv`,
+`cv_decomposition_placebo_owner.csv`, `cv_decomposition_fleet_size_owner.csv`,
+`figure_cv_decomposition_by_phi_rolling_owner.png` and
+`intermediate data/ch3_cv_decomposition_owner.rdata`. Earlier versions also
+wrote `cv_decomposition_mode_comparison_owner.csv`,
+`cv_decomposition_swap_owner.csv`, `cv_decomposition_swap_by_phi_owner.csv`
+and `cv_decomposition_short_stretch_owner.csv`, which are no longer produced.
 
 `11_switch_event_weights.R` is numbered last purely for `run_all.R`
 ordering convenience. Its real dependencies are `01_build_panel.R`

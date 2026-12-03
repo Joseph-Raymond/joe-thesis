@@ -192,7 +192,7 @@ GRAINS <- list(
     passive      = passive_benchmark_window_owner.rolling,
     check_path   = file.path(intermediate_dir, "ch3_cv_decomposition_owner.rdata"),
     check_object = "cv_decomp_owner.rolling",
-    check_column = "U.fleet.all",
+    check_column = "U.fleet",
     table_file   = "table4_fishery_riskiness_rolling_owner.tex"
   )
 )
@@ -226,6 +226,7 @@ run_grain <- function(g) {
   if (file.exists(g$check_path)) load(g$check_path, envir = chk)
   if (exists(g$check_object, envir = chk) && g$check_column %in% names(chk[[g$check_object]])) {
     saved <- as.data.table(chk[[g$check_object]])
+    # The owner file from before the three-factor rewrite has a mode column
     if ("mode" %in% names(saved)) saved <- saved[mode == "zero"]
     saved <- unique(saved[, c(keys, g$check_column), with = FALSE])
     # Renamed so it cannot clash with U.fleet in u_now (the vessel column has the same name)
