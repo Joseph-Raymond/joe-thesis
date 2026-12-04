@@ -58,6 +58,14 @@ fig1_data <- bind_rows(fig1_all, fig1_limited) %>%
                names_to = "measure", values_to = "mean_unused_share") %>%
   mutate(panel = factor(panel, levels = c("All fisheries", "Limited-entry fisheries only")))
 
+# Values behind both panels, written out so the numbers quoted in the
+# writeup can be checked without reading them off the figure.
+fig1_wide <- fig1_data %>%
+  pivot_wider(names_from = measure, values_from = mean_unused_share) %>%
+  arrange(panel, Batch.Year)
+write.csv(fig1_wide, file.path(table_dir, "figure1_unused_share_timeseries.csv"), row.names = FALSE)
+cat("Wrote figure1_unused_share_timeseries.csv to", table_dir, "\n")
+
 figure1 <- fig1_data %>%
   ggplot(aes(x = Batch.Year, y = mean_unused_share, color = measure)) +
   geom_line(linewidth = 0.8) +
@@ -76,9 +84,10 @@ ggsave(file.path(figure_dir, "figure1_unused_share_timeseries.png"),
        figure1, width = 11, height = 5, dpi = 300)
 
 # ============================================================================
-# Figure 2. Distribution across vessels, by gear class and vessel length,
-# split into open-entry and limited-entry fisheries (two separate figures,
-# replacing the earlier single all-fisheries version, by request).
+# Figure 2. Distribution across vessels, by gear class and vessel length.
+# The main-text version has two panels like Figure 1, all fisheries on top
+# and limited-entry fisheries only below. Single-panel open-only and
+# limited-only versions are also written for reference.
 # ============================================================================
 
 if (!exists("vessel_year_open")) load(panel_path)
@@ -156,13 +165,14 @@ if (file.exists(vessel_register_path)) {
   LENGTH_BREAKS3 <- c(0, 30, 40, 60, Inf)
   LENGTH_LABELS3 <- c("0-30", "30-40", "40-60", "60+")
 
-  # One call per entry-status split (open, limited). Joins that status's
+  # One call per fishery set (all, limited, open). Joins that set's
   # vessel-year measure onto every (year, gear class) row the vessel
   # carried that year, then averages within (vessel, gear class) over only
   # the matched years, so a vessel that carried two gears in different
   # periods gets its own correct average in each box rather than one
-  # blended whole-career number copied into both.
-  build_figure2 <- function(vessel_year_obj, n_held_col, measure_col, subtitle, file_name) {
+  # blended whole-career number copied into both. Returns the plotted data
+  # so the main two-panel figure below can stack two of them.
+  prep_figure2 <- function(vessel_year_obj, n_held_col, measure_col, file_name) {
     vessel_year_measure <- vessel_year_obj %>%
       filter(.data[[n_held_col]] > 0) %>%
       transmute(Vessel.ADFG.Number, Batch.Year, measure = .data[[measure_col]])
@@ -207,6 +217,12 @@ if (file.exists(vessel_register_path)) {
       cat("Wrote", counts_file, "to", table_dir, "\n")
     }
 
+    df
+  }
+
+  # panel_col names a column to facet on (one panel per value, stacked so
+  # the 16 gear classes keep their full width), or NULL for a single panel.
+  plot_figure2 <- function(df, subtitle, file_name, panel_col = NULL, height = 5.5) {
     fig <- df %>%
       ggplot(aes(x = gear_class, y = mean.unused.count.share, fill = length.bin)) +
       geom_boxplot(outlier.size = 0.5, linewidth = 0.3) +
@@ -218,17 +234,39 @@ if (file.exists(vessel_register_path)) {
       theme_minimal() +
       theme(axis.text.x = element_text(angle = 45, hjust = 1))
 
-    ggsave(file.path(figure_dir, file_name), fig, width = 9, height = 5.5, dpi = 300)
+    if (!is.null(panel_col)) fig <- fig + facet_wrap(vars(.data[[panel_col]]), ncol = 1)
+
+    ggsave(file.path(figure_dir, file_name), fig, width = 9, height = height, dpi = 300)
     cat("Wrote", file_name, "\n")
   }
 
-  build_figure2(vessel_year_open, "n.held.open", "unused.count.share.open",
-                "Open-entry fisheries only. A vessel appears once per gear type it carried, averaged over the years it carried that gear",
-                "figure2_unused_share_distribution_open.png")
+  FIG2_SUBTITLE <- "A vessel appears once per gear type it carried, averaged over the years it carried that gear"
 
-  build_figure2(vessel_year_limited, "n.held.lim", "unused.count.share.lim",
-                "Limited-entry fisheries only. A vessel appears once per gear type it carried, averaged over the years it carried that gear",
-                "figure2_unused_share_distribution_limited.png")
+  fig2_all <- prep_figure2(vessel_year, "n.held.fishery", "unused.count.share",
+                           "figure2_unused_share_distribution_all.png")
+  fig2_limited <- prep_figure2(vessel_year_limited, "n.held.lim", "unused.count.share.lim",
+                               "figure2_unused_share_distribution_limited.png")
+  fig2_open <- prep_figure2(vessel_year_open, "n.held.open", "unused.count.share.open",
+                            "figure2_unused_share_distribution_open.png")
+
+  # Main-text Figure 2 (chat 2026-12-04), laid out like Figure 1, every
+  # fishery in the top panel and limited-entry fisheries only in the bottom
+  # panel. Overwrites the old single-panel modal-gear version under the same
+  # file name, so chapter3_writeup.tex keeps pointing at it.
+  fig2_two_panel <- bind_rows(
+    fig2_all %>% mutate(panel = "All fisheries"),
+    fig2_limited %>% mutate(panel = "Limited-entry fisheries only")
+  ) %>%
+    mutate(panel = factor(panel, levels = c("All fisheries", "Limited-entry fisheries only")))
+
+  plot_figure2(fig2_two_panel, FIG2_SUBTITLE, "figure2_unused_share_distribution.png",
+               panel_col = "panel", height = 10)
+
+  # Single-panel versions, kept for reference but not used in the writeup.
+  plot_figure2(fig2_open, paste("Open-entry fisheries only.", FIG2_SUBTITLE),
+               "figure2_unused_share_distribution_open.png")
+  plot_figure2(fig2_limited, paste("Limited-entry fisheries only.", FIG2_SUBTITLE),
+               "figure2_unused_share_distribution_limited.png")
 
   # ==========================================================================
   # Appendix figure. Active vessel length distribution, no gear or entry-
