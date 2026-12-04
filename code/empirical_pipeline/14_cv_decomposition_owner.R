@@ -613,8 +613,8 @@ cat("Wrote cv_decomposition_by_phi_owner.csv\n")
 FACET_LABELS <- c(
   "Realized CV",
   "Fishery riskiness (U fleet)",
-  "Pattern of active years (CV swap / U fleet)",
-  "Owner's own volatility (CV / CV swap)"
+  "Pattern of active years (CV fleet-scaled / U fleet)",
+  "Owner's own volatility (CV / CV fleet-scaled)"
 )
 
 fig_decomp_data <- cv_decomp_owner_by_phi %>%

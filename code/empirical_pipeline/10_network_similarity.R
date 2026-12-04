@@ -12,7 +12,7 @@
 #            face-validity check on what the new measure is actually picking
 #            up.
 #
-# Why this exists. writeup/chapter3_writeup.tex's Table 12 discussion (the
+# Why this exists. writeup/chpt3_writeup/chapter3_writeup.tex's Table 12 discussion (the
 # overlap.with.primary main effect, +0.0683) can only speculate that a
 # fleet-wide pooled weekly calendar signature is proxying for gear/region/
 # species similarity rather than literal scheduling conflict. This script

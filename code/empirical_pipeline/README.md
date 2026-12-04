@@ -56,7 +56,7 @@ This means every already-generated table and figure that touches `Phi`
 (Table 4, Figure 3b, and anything a future run of Table 6/Figure 9 would
 produce) was built on a biased `Phi` and needs to be regenerated. The
 existing output in `Chpt3/output/` (and the numbers already written into
-`writeup/chapter3_writeup.tex`) predate this fix. Re-run `01_build_panel.R`
+`writeup/chpt3_writeup/chapter3_writeup.tex`) predate this fix. Re-run `01_build_panel.R`
 first, then everything downstream.
 
 A second bug, in `08_state_contingent_activation.R`'s leave-one-out shock,
@@ -317,7 +317,7 @@ point it is made in the code.
   vessel across a $20k and a $400k fishery got a benchmark about 95% the big
   one). Specialists are unaffected because the scale cancels for one
   fishery. Every Figure 3 and 3b output (lifetime and rolling, vessel and
-  owner) and the gap numbers quoted in `writeup/chapter3_writeup.tex`
+  owner) and the gap numbers quoted in `writeup/chpt3_writeup/chapter3_writeup.tex`
   predate the fix. Rerun `05_table4_figure3.R`, `05_table4_figure3_owner.R`,
   `rolling_periods/01b_build_rolling_panel.R`,
   `rolling_periods/01b_build_rolling_panel_owner.R`, and both `05b_`

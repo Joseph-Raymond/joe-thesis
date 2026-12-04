@@ -3,7 +3,7 @@
 #
 # THE QUESTION. Table 4-rolling finds that the CV-on-HHI relationship runs
 # mostly through Phi. The CV breakdown (14_cv_decomposition*.R and
-# writeup/cv_decomposition_note.tex) shows that high-Phi units are also in
+# writeup/chpt3_writeup/cv_decomposition_note.tex) shows that high-Phi units are also in
 # fisheries that are riskier for everyone, and that fishery riskiness
 # accounts for about half of the rise in log CV across the Phi bins. Table
 # 4's primary-fishery fixed effect only absorbs the main fishery, and only
