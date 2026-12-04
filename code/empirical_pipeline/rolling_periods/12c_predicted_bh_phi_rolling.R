@@ -169,7 +169,10 @@
 # n.years.window, n.fisheries.fished.window (both from
 # vessel_window_summary.rolling, carried through so a reader can see when
 # the realized support diverges from J*/n.surviving.years), and
-# is.specialist.window.
+# is.specialist.window. The same file also holds
+# vessel_fishery_year_bh.rolling (Section 1, one row per vessel x Batch.Year x
+# Fishery with fishing.days, deflated revenue.clean and rev.per.day), which
+# 05d_table4_phi_channels_rolling.R reads.
 
 source("code/empirical_pipeline/00_setup.R")
 source("code/empirical_pipeline/rolling_periods/00b_rolling_periods.R")
@@ -947,5 +950,8 @@ cat("Phi.BH never negative (should be TRUE, it is a sum of variances exactly as 
 # ============================================================================
 
 predicted_bh_phi_path <- file.path(intermediate_dir, "ch3_predicted_bh_phi.rdata")
-save(predicted_bh_phi_vessel_window.rolling, file = predicted_bh_phi_path)
+# The Section 1 days and cleaned revenue table is saved too, because
+# 05d_table4_phi_channels_rolling.R builds Phi from days fished out of it.
+# Adding it changes nothing that 13c_ reads.
+save(predicted_bh_phi_vessel_window.rolling, vessel_fishery_year_bh.rolling, file = predicted_bh_phi_path)
 cat("Saved predicted BH-effort Phi objects to", predicted_bh_phi_path, "\n")

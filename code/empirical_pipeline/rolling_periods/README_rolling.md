@@ -168,6 +168,7 @@ run_all_rolling.R                              # sources everything below in ord
   01b_build_rolling_panel_owner.R               # owner-grain rolling panel
   05b_table4_figure3_rolling_owner.R            # Table 4-rolling (owner)
   05c_table4_fishery_riskiness_rolling.R        # Table 4-rolling with fishery riskiness as a control, vessel and owner
+  05d_table4_phi_channels_rolling.R             # Table 4-rolling with Phi split into pass-through and days, vessel (needs 12c_)
 ```
 
 `05c_` adds fishery riskiness (the `U_fleet` factor of the CV breakdown in
@@ -184,6 +185,19 @@ writes `table4_fishery_riskiness_rolling.tex`,
 `table4_fishery_riskiness_summary_rolling.csv` (the change in the `Phi`
 coefficient against the no-control column on the same sample). It is an
 appendix robustness table and is not run through the stride-6 phase check.
+
+`05d_` splits Table 4-rolling's `Phi` two ways to separate shocks passing
+through a fixed portfolio from the vessel moving its days. Panel A uses
+`12c_`'s predicted buy-and-hold `Phi.BH` and support-matched `Phi.matched`,
+so `Phi = Phi.BH + (Phi.matched - Phi.BH) + (Phi - Phi.matched)`. Panel B
+rebuilds `Phi` from days fished valued at the vessel's own window-average
+revenue per day (raw and season-adjusted), so `Phi = Phi.days + Phi.rate`.
+Each piece enters the Table 4 model in place of `Phi`, with a test that the
+two main pieces have the same coefficient. It reads
+`vessel_fishery_year_bh.rolling` from `ch3_predicted_bh_phi.rdata`, so
+`12c_` has to have been run after the change that saves that table. It
+writes `table4_phi_channels_rolling.tex` and
+`table4_phi_channels_summary_rolling.csv`. Vessel grain only.
 
 There is no `11b_`. Figure 7 (`11_switch_event_weights.R` in the baseline
 chain, switch events between consecutive trips weighted by co-participation

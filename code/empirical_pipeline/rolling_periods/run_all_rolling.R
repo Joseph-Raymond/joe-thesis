@@ -68,6 +68,10 @@
 # 05c_table4_fishery_riskiness_rolling.R comes last because it needs both
 # rolling panels (vessel and owner). It reads nothing from 05b_ through 13c_.
 #
+# 05d_table4_phi_channels_rolling.R splits Table 4-rolling's Phi into fleet
+# pass-through and the vessel's own days. It needs 01b_ and 12c_ (12c_ now
+# also saves its days table for it), so it goes after both.
+#
 # THIS CANNOT BE RUN LOCALLY, same as run_all.R, see 00_setup.R.
 
 source("code/empirical_pipeline/rolling_periods/01b_build_rolling_panel.R")
@@ -84,3 +88,4 @@ source("code/empirical_pipeline/rolling_periods/13c_predicted_bh_phi_figures_rol
 source("code/empirical_pipeline/rolling_periods/01b_build_rolling_panel_owner.R")
 source("code/empirical_pipeline/rolling_periods/05b_table4_figure3_rolling_owner.R")
 source("code/empirical_pipeline/rolling_periods/05c_table4_fishery_riskiness_rolling.R")
+source("code/empirical_pipeline/rolling_periods/05d_table4_phi_channels_rolling.R")
