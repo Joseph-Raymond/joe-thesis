@@ -132,7 +132,30 @@ GEAR_CLASS_ORDER <- c(
 # that year, no fix on this side of the data closes that gap).
 if (file.exists(vessel_register_path)) {
 
-  vessel_register <- read_csv(vessel_register_path, show_col_types = FALSE) %>%
+  # Column types are set here rather than guessed. With guessing, readr
+  # picks each type from a sample of rows, and a value that does not fit
+  # becomes NA behind a vague "parsing issues" warning (chat 2026-12-04).
+  # Every column is read as text except the three numbers this script uses,
+  # so a gear flag ("Yes") can never be mistyped, and a malformed number
+  # becomes NA and is counted below by column. The unnamed first column
+  # (renamed ...1) is a row-number column from write.csv and is not used.
+  vessel_register_raw <- read_csv(
+    vessel_register_path, show_col_types = FALSE, name_repair = "unique_quiet",
+    col_types = cols(ADFG.Number = col_double(), Year = col_double(),
+                     Length = col_double(), .default = col_character())
+  )
+  register_problems <- problems(vessel_register_raw)
+  if (nrow(register_problems) > 0) {
+    cat("\n===== Vessel register parsing problems, cells set to NA, by column =====\n")
+    print(register_problems %>%
+            mutate(column = names(vessel_register_raw)[col]) %>%
+            count(column, expected, name = "n.cells"),
+          n = Inf)
+  } else {
+    cat("Vessel register read with no parsing problems\n")
+  }
+
+  vessel_register <- vessel_register_raw %>%
     rename(Vessel.ADFG.Number = ADFG.Number, Batch.Year = Year) %>%
     mutate(Vessel.ADFG.Number = as.integer(Vessel.ADFG.Number))
 
