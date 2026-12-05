@@ -246,8 +246,9 @@ make_dict <- function(tau_tex) {
   )
 }
 
-SPLIT_HEADERS <- c("H bar", "Split", "Split + quad.",
-                   "H bar (vessel FE)", "Split (vessel FE)", "Split + quad. (vessel FE)")
+# The fixed-effects rows of the table say which columns use the vessel FE.
+SPLIT_HEADERS <- c("$\\overline{H}$", "Split", "Split, quadratic",
+                   "$\\overline{H}$", "Split", "Split, quadratic")
 
 write_split_table <- function(models, tau_tex, file_name) {
   etable(

@@ -1330,6 +1330,32 @@ owner_year_held_sec4 <- held_owner_fishery_sec4 %>%
 cat("owner_year_held_sec4 -", nrow(owner_year_held_sec4), "owner-years, mean n.held.fishery.sec4 -",
     round(mean(owner_year_held_sec4$n.held.fishery.sec4), 4), "\n")
 
+# Parts of n.held.fishery.sec4 by CFEC entry status (chat 2026-12-05), for
+# the entry-status split of Table 4b-rolling (owner) in
+# rolling_periods/05e_table4b_entry_status_rolling_owner.R. Built here
+# because the fishery-level sec4 held set is not saved, only its count.
+# Same universe as n.held.fishery.sec4 and the same limited_status lookup as
+# Figure 1's limited panel above, so a code with no status counts as not
+# limited. n.held.fishery.sec4.halsab counts the halibut and sablefish codes
+# (species letters B and C) that CFEC does not class as limited, the federal
+# IFQ fisheries, where the CFEC card alone gives no access without quota.
+# The state sablefish codes CFEC does class as limited are in the limited
+# count instead. Purely additive, nothing already built here reads them.
+owner_year_held_sec4_entry <- held_owner_fishery_sec4 %>%
+  left_join(limited_status, by = c("Fishery", "Batch.Year")) %>%
+  mutate(limited = replace_na(limited, FALSE),
+         halsab  = !limited & substr(Fishery, 1, 1) %in% c("B", "C")) %>%
+  group_by(File.Number, Batch.Year) %>%
+  summarise(n.held.fishery.sec4.limited = sum(limited),
+            n.held.fishery.sec4.halsab  = sum(halsab), .groups = "drop")
+
+cat("owner_year_held_sec4_entry - share of sec4 held fishery-years that are limited entry -",
+    round(sum(owner_year_held_sec4_entry$n.held.fishery.sec4.limited) /
+            sum(owner_year_held_sec4$n.held.fishery.sec4), 4),
+    ", halibut and sablefish (not limited) -",
+    round(sum(owner_year_held_sec4_entry$n.held.fishery.sec4.halsab) /
+            sum(owner_year_held_sec4$n.held.fishery.sec4), 4), "\n")
+
 fished_owner_fishery_year <- fished_vessel_fishery_year %>%
   filter(!is.na(File.Number)) %>%
   group_by(File.Number, Batch.Year, Fishery) %>%
@@ -1512,7 +1538,12 @@ owner_year <- owner_fishery_year %>%
   # no row in owner_year_held_sec4 at all (no held fishery under EITHER
   # universe that owner-year), not a missing value, 0 is the correct fill.
   left_join(owner_year_held_sec4, by = c("File.Number", "Batch.Year")) %>%
-  mutate(n.held.fishery.sec4 = replace_na(n.held.fishery.sec4, 0))
+  mutate(n.held.fishery.sec4 = replace_na(n.held.fishery.sec4, 0)) %>%
+  # The limited-entry and halibut-sablefish parts of n.held.fishery.sec4
+  # (owner_year_held_sec4_entry above), filled with 0 the same way.
+  left_join(owner_year_held_sec4_entry, by = c("File.Number", "Batch.Year")) %>%
+  mutate(n.held.fishery.sec4.limited = replace_na(n.held.fishery.sec4.limited, 0L),
+         n.held.fishery.sec4.halsab  = replace_na(n.held.fishery.sec4.halsab, 0L))
 
 # Sanity check, n.held.fishery.sec4 (data-gap gears kept) should never fall
 # below n.held.fishery (data-gap gears excluded) for the same owner-year,
@@ -1524,6 +1555,13 @@ owner_year <- owner_fishery_year %>%
 n_held_sec4_below <- sum(owner_year$n.held.fishery.sec4 < owner_year$n.held.fishery)
 cat("owner_year -", nrow(owner_year), "rows, owner-years where n.held.fishery.sec4 falls below n.held.fishery -",
     n_held_sec4_below, if (n_held_sec4_below > 0) " *** should be 0, inspect before trusting n.held.fishery.sec4 ***" else "", "\n")
+
+# The two entry-status parts are subsets of the same fishery set, so they
+# can never add up to more than n.held.fishery.sec4.
+n_entry_above <- sum(owner_year$n.held.fishery.sec4.limited + owner_year$n.held.fishery.sec4.halsab >
+                       owner_year$n.held.fishery.sec4)
+cat("owner_year - owner-years where the limited plus halibut-sablefish parts exceed n.held.fishery.sec4 -",
+    n_entry_above, if (n_entry_above > 0) " *** should be 0 ***" else "", "\n")
 
 cat("Owner-years with a non-missing residency:", sum(!is.na(owner_year$residency)),
     "of", nrow(owner_year), "(", round(100 * mean(!is.na(owner_year$residency)), 1), "% )\n")

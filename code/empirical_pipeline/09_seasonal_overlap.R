@@ -5,7 +5,10 @@
 #            the vessel's predetermined primary fishery.
 # Figure 11. The held-versus-fished wedge (Section 3), re-cut by whether a
 #            held-but-unfished permit was seasonally blocked by what the
-#            vessel actually fished that year, or genuinely free.
+#            vessel actually fished that year, or genuinely free. Its
+#            share above the cutoff is also printed by the idle permit's
+#            CFEC entry status and written to
+#            figure11_overlap_by_entry_status.csv.
 #
 # Why this exists. Abbott, Sakai & Holland (2023, "Species, space and time,"
 # Context_papers/) measure a fisher's TEMPORAL diversification the same way
@@ -206,6 +209,57 @@ idle_overlap <- idle_overlap %>%
 
 cat("Share of held-but-unfished vessel-fishery-years that were seasonally blocked (overlap >=",
     SEASONAL_OVERLAP_CUTOFF, "):", round(mean(idle_overlap$seasonally.blocked), 3), "\n")
+
+# The same share by the entry status of the idle permit (chat 2026-12-05).
+# Many limited salmon permits share a season with the salmon permit a vessel
+# did fish, so the high-overlap mass may be mostly salmon permits that could
+# not be fished in the same weeks. Same entry-status lookup and the same
+# three groups as 08_'s Table 10b (limited entry, the non-limited halibut and
+# sablefish codes, other not limited), with the limited group also split by
+# whether the idle permit is salmon. Printed and written to a small CSV, the
+# figure itself is unchanged.
+limited_status <- read.csv(file.path(intermediate_dir, "cfec_limited_status.csv"),
+                           stringsAsFactors = FALSE) %>%
+  filter(source != "historical-outside-range") %>%
+  transmute(Fishery, Batch.Year = as.integer(Batch.Year), limited = as.logical(limited))
+
+idle_overlap_entry <- idle_overlap %>%
+  left_join(limited_status, by = c("Fishery.idle" = "Fishery", "Batch.Year")) %>%
+  mutate(
+    limited     = replace_na(limited, FALSE),
+    entry.group = case_when(
+      limited                                     ~ "limited",
+      substr(Fishery.idle, 1, 1) %in% c("B", "C") ~ "halibut and sablefish (not limited)",
+      TRUE                                        ~ "other not limited"
+    ),
+    idle.salmon = substr(Fishery.idle, 1, 1) == "S"
+  )
+stopifnot(nrow(idle_overlap_entry) == nrow(idle_overlap))
+
+summarise_overlap <- function(d) {
+  d %>% summarise(
+    n.idle            = n(),
+    share.of.all.idle = n() / nrow(idle_overlap_entry),
+    share.blocked     = mean(seasonally.blocked),
+    median.overlap    = median(overlap.with.fished),
+    .groups = "drop"
+  )
+}
+overlap_by_entry <- bind_rows(
+  idle_overlap_entry %>% mutate(group = "all") %>% group_by(group) %>% summarise_overlap(),
+  idle_overlap_entry %>% mutate(group = if_else(limited, "limited", "not limited")) %>%
+    group_by(group) %>% summarise_overlap(),
+  idle_overlap_entry %>% filter(!limited) %>% mutate(group = entry.group) %>%
+    group_by(group) %>% summarise_overlap(),
+  idle_overlap_entry %>% filter(limited) %>%
+    mutate(group = if_else(idle.salmon, "limited, salmon", "limited, not salmon")) %>%
+    group_by(group) %>% summarise_overlap()
+)
+cat("\nSeasonal overlap of held-but-unfished vessel-fishery-years, by the idle permit's entry status",
+    "(share.blocked is the share at or above", SEASONAL_OVERLAP_CUTOFF, ")\n")
+print(overlap_by_entry, width = Inf)
+write.csv(overlap_by_entry, file.path(table_dir, "figure11_overlap_by_entry_status.csv"), row.names = FALSE)
+cat("Wrote figure11_overlap_by_entry_status.csv\n")
 
 figure11 <- idle_overlap %>%
   ggplot(aes(x = overlap.with.fished)) +

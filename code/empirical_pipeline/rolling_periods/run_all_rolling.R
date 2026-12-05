@@ -78,6 +78,11 @@
 # could run any time after 07b_. It is appended at the end so the tested
 # order above does not change.
 #
+# 05e_table4b_entry_status_rolling_owner.R splits Table 4b-rolling's
+# unfished held count by CFEC entry status. It reads 01b_'s saved owner
+# panel and a ch3_panel.rdata from a 01_build_panel.R run that adds the
+# entry-status held counts to owner_year, and nothing from 05b_ through 07c_.
+#
 # THIS CANNOT BE RUN LOCALLY, same as run_all.R, see 00_setup.R.
 
 source("code/empirical_pipeline/rolling_periods/01b_build_rolling_panel.R")
@@ -96,3 +101,4 @@ source("code/empirical_pipeline/rolling_periods/05b_table4_figure3_rolling_owner
 source("code/empirical_pipeline/rolling_periods/05c_table4_fishery_riskiness_rolling.R")
 source("code/empirical_pipeline/rolling_periods/05d_table4_phi_channels_rolling.R")
 source("code/empirical_pipeline/rolling_periods/07c_tau_interaction_split_rolling.R")
+source("code/empirical_pipeline/rolling_periods/05e_table4b_entry_status_rolling_owner.R")

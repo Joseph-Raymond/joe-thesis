@@ -170,6 +170,7 @@ run_all_rolling.R                              # sources everything below in ord
   05c_table4_fishery_riskiness_rolling.R        # Table 4-rolling with fishery riskiness as a control, vessel and owner
   05d_table4_phi_channels_rolling.R             # Table 4-rolling with Phi split into pass-through and days, vessel (needs 12c_)
   07c_tau_interaction_split_rolling.R           # Table 7/8-rolling interaction split into H_LR x tau and Phi x tau (needs 07b_)
+  05e_table4b_entry_status_rolling_owner.R      # Table 4b-rolling (owner) with the unfished count split by entry status (needs 01b_ and a rerun 01_)
 ```
 
 `05c_` adds fishery riskiness (the `U_fleet` factor of the CV breakdown in
@@ -217,6 +218,21 @@ added to the shared overlap table). It reads only
 `table7_tau_split_hlr_phi_rolling.tex`,
 `table8_tau_split_hlr_phi_rolling.tex` and
 `tau_split_hlr_phi_summary_rolling.csv`. Vessel grain only.
+
+`05e_` splits Table 4b-rolling (owner)'s unfished held count by CFEC entry
+status (limited entry, the non-limited halibut and sablefish codes, and
+other not limited), to see whether the positive unfished coefficient comes
+from costly limited-entry permits or from cheap interim-use cards. Each
+part is floored at the year level the way `01b_` floors the total, then
+averaged over the window. The models are Table 4b's joint model unsplit, the
+two-way split (levels, standardized, owner fixed effect, and with `Phi^2`)
+and the three-way split, with tests that the limited and non-limited
+coefficients are equal. It reads `ch3_rolling_owner.rdata` from `01b_` and
+needs a `ch3_panel.rdata` from a `01_build_panel.R` run that adds
+`n.held.fishery.sec4.limited` and `n.held.fishery.sec4.halsab` to
+`owner_year`. Neither `01b_` nor `05b_` has to be rerun. It writes
+`table4b_entry_status_rolling_owner.tex` and
+`table4b_entry_status_summary_rolling_owner.csv`. Owner grain only.
 
 There is no `11b_`. Figure 7 (`11_switch_event_weights.R` in the baseline
 chain, switch events between consecutive trips weighted by co-participation

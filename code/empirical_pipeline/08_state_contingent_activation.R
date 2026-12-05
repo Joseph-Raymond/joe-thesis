@@ -7,6 +7,10 @@
 # Table 11.  Placebo on a future primary-fishery shock, required rather than
 #            maybe since it is what distinguishes a state-contingent
 #            response from a spurious correlation.
+# Table 10b. Table 10 split by the CFEC entry status of the held fishery
+#            (limited entry, non-limited halibut and sablefish, other not
+#            limited), Section 5b, with a printed placebo and shape check
+#            by group and a summary CSV.
 #
 # Skips Table 12 [maybe] (interaction with the Figure 3 return correlation
 # and the Section 5 cross-fishery distance measure), which this pipeline
@@ -426,6 +430,205 @@ if (nrow(activation_data_event) > 0) {
                               data = activation_data_event, cluster = ~primary.fishery)
   print(etable(model_event_study, headers = "Leads/lags (supplementary)"))
 }
+
+# ============================================================================
+# 5b. Table 10b. Activation split by the entry status of the held fishery
+# ============================================================================
+#
+# Added chat 2026-12-05. Holding an interim-use card in t-1 gives a vessel no
+# access it could not buy again in t, so exercising a held option fits a
+# limited-entry permit much better than an interim-use one, and pooling the
+# two could water down Table 10's coefficient. Each held fishery j is classed
+# by its CFEC entry status in year t (cfec_limited_status.csv, the same
+# source and filter as 01_build_panel.R and 04e_, a code with no status
+# counts as not limited). No code changes status inside the panel, so using
+# t rather than t-1 makes no difference.
+#
+# The three-way version takes the halibut and sablefish codes CFEC does not
+# class as limited (species letters B and C, the federal IFQ fisheries) out
+# of the non-limited group, because for those the real option is the quota
+# rather than the CFEC card. The state sablefish codes CFEC does class as
+# limited stay in the limited group. The rest of the non-limited group is
+# other not limited, interim-use cards for fisheries anyone can enter.
+#
+# Each group gets its own shock slope (the shock times a group dummy), so
+# each coefficient reads directly as that group's response. The group main
+# effects are absorbed by the fishery-year fixed effect, because entry status
+# is fixed within a fishery-year. Same fixed effects, sample and clustering
+# as Table 10, so column (1) is Table 10 itself.
+#
+# The sample is vessel-level, so permits with no vessel attached never enter
+# it. Section 3 of the chapter shows those hold more of the idle
+# limited-entry access than of the idle non-limited access, so this split
+# sees less of the limited group than the owner-level counts do.
+
+limited_status <- read.csv(file.path(intermediate_dir, "cfec_limited_status.csv"),
+                           stringsAsFactors = FALSE) %>%
+  filter(source != "historical-outside-range") %>%
+  transmute(Fishery, Batch.Year = as.integer(Batch.Year), limited = as.logical(limited))
+
+ENTRY_GROUP_LABELS <- c(limited = "Limited entry", halsab = "Halibut and sablefish (not limited)",
+                        other = "Other not limited")
+
+add_entry_group <- function(d) {
+  d %>%
+    left_join(limited_status, by = c("Fishery", "Batch.Year")) %>%
+    mutate(
+      limited     = replace_na(limited, FALSE),
+      entry.group = case_when(
+        limited                                ~ "limited",
+        substr(Fishery, 1, 1) %in% c("B", "C") ~ "halsab",
+        TRUE                                   ~ "other"
+      ),
+      shock.lim    = shock * as.numeric(limited),
+      shock.nonlim = shock * as.numeric(!limited),
+      shock.halsab = shock * as.numeric(entry.group == "halsab"),
+      shock.other  = shock * as.numeric(entry.group == "other")
+    )
+}
+
+activation_data_entry <- add_entry_group(activation_data)
+stopifnot(nrow(activation_data_entry) == nrow(activation_data))
+
+cat("\n===== Table 10b, activation sample by entry status of the held fishery =====\n")
+entry_sample_summary <- activation_data_entry %>%
+  group_by(entry.group) %>%
+  summarise(
+    n.obs          = n(),
+    n.vessels      = n_distinct(Vessel.ADFG.Number),
+    n.fisheries    = n_distinct(Fishery),
+    mean.activated = mean(activated),
+    .groups = "drop"
+  ) %>%
+  mutate(share.obs = n.obs / sum(n.obs), label = ENTRY_GROUP_LABELS[entry.group])
+print(entry_sample_summary, width = Inf)
+
+cat("\nMost common held fisheries in each group (top 8 by observations)\n")
+print(activation_data_entry %>% count(entry.group, Fishery, sort = TRUE) %>%
+        group_by(entry.group) %>% slice_head(n = 8) %>% ungroup(), n = Inf)
+
+# Same identification check as Table 10, by group. A group whose
+# observations sit mostly in fishery-year cells with a single primary
+# fishery has little to identify its slope from.
+cat("\nTable 10b identification by group, observations in fishery-year cells with more than one distinct primary fishery\n")
+print(activation_data_entry %>%
+        group_by(fishery.year) %>% mutate(n.distinct.primary = n_distinct(primary.fishery)) %>% ungroup() %>%
+        group_by(entry.group) %>%
+        summarise(n.obs = n(), n.obs.identifying = sum(n.distinct.primary > 1),
+                  share.identifying = mean(n.distinct.primary > 1), .groups = "drop"))
+
+model_entry_2 <- feols(activated ~ shock.lim + shock.nonlim | Vessel.ADFG.Number + fishery.year,
+                       data = activation_data_entry, cluster = ~primary.fishery)
+model_entry_3 <- feols(activated ~ shock.lim + shock.halsab + shock.other | Vessel.ADFG.Number + fishery.year,
+                       data = activation_data_entry, cluster = ~primary.fishery)
+
+# Two-sided test that two coefficients are equal, with the same t degrees of
+# freedom fixest uses for the coefficient p-values (as in
+# rolling_periods/05d_table4_phi_channels_rolling.R)
+equal_test <- function(m, a, b) {
+  V <- vcov(m)
+  d <- unname(coef(m)[a] - coef(m)[b])
+  se <- sqrt(V[a, a] + V[b, b] - 2 * V[a, b])
+  c(diff = d, se = se, p = 2 * pt(-abs(d / se), df = degrees_freedom(m, "t")))
+}
+fmt_p <- function(p) if (p < 0.001) "$<$0.001" else sprintf("%.3f", p)
+
+test_lim_nonlim   <- equal_test(model_entry_2, "shock.lim", "shock.nonlim")
+test_lim_other    <- equal_test(model_entry_3, "shock.lim", "shock.other")
+test_lim_halsab   <- equal_test(model_entry_3, "shock.lim", "shock.halsab")
+test_halsab_other <- equal_test(model_entry_3, "shock.halsab", "shock.other")
+
+dict_10b <- c(
+  activated = "Activated", shock = "Shock",
+  shock.lim = "Shock $\\times$ limited entry", shock.nonlim = "Shock $\\times$ not limited",
+  shock.halsab = "Shock $\\times$ halibut and sablefish", shock.other = "Shock $\\times$ other not limited",
+  Vessel.ADFG.Number = "Vessel", fishery.year = "Fishery-year", primary.fishery = "Primary fishery"
+)
+n_by_group <- setNames(entry_sample_summary$n.obs, entry_sample_summary$entry.group)
+n_or_zero <- function(g) if (is.na(n_by_group[g])) 0L else unname(n_by_group[g])
+
+etable(
+  model_activation, model_entry_2, model_entry_3,
+  headers = c("Pooled", "Limited vs not", "Three groups"),
+  dict = dict_10b,
+  extralines = list(
+    "_Observations, limited entry"                  = rep(format(n_or_zero("limited"), big.mark = ","), 3),
+    "_Observations, halibut and sablefish"          = rep(format(n_or_zero("halsab"), big.mark = ","), 3),
+    "_Observations, other not limited"              = rep(format(n_or_zero("other"), big.mark = ","), 3),
+    "_Equal slopes, limited and not limited, $p$"   = c("", fmt_p(test_lim_nonlim[["p"]]), ""),
+    "_Equal slopes, limited and other, $p$"         = c("", "", fmt_p(test_lim_other[["p"]])),
+    "_Equal slopes, limited and halibut-sablefish, $p$" = c("", "", fmt_p(test_lim_halsab[["p"]]))
+  ),
+  tex = TRUE,
+  file = file.path(table_dir, "table10b_activation_by_entry_status.tex"),
+  replace = TRUE
+)
+cat("\nWrote table10b_activation_by_entry_status.tex\n")
+
+print(etable(model_activation, model_entry_2, model_entry_3,
+             headers = c("Pooled", "Limited vs not", "Three groups"),
+             signif.code = c("***" = 0.01, "**" = 0.05, "*" = 0.10)))
+for (tst in list(list("limited vs not limited", test_lim_nonlim), list("limited vs other", test_lim_other),
+                 list("limited vs halibut-sablefish", test_lim_halsab),
+                 list("halibut-sablefish vs other", test_halsab_other))) {
+  cat("Equal slopes,", tst[[1]], "- difference", round(tst[[2]][["diff"]], 4), "( se",
+      round(tst[[2]][["se"]], 4), "), p", signif(tst[[2]][["p"]], 3), "\n")
+}
+
+# Printed only. The Table 11 placebo by group, so a group-specific slope can
+# be checked against that group's own future shock without another server
+# run. Same sample as Table 11.
+activation_data_placebo_entry <- add_entry_group(activation_data_placebo) %>%
+  mutate(shock.future.lim    = shock.future * as.numeric(limited),
+         shock.future.nonlim = shock.future * as.numeric(!limited))
+model_placebo_entry <- feols(activated ~ shock.lim + shock.nonlim + shock.future.lim + shock.future.nonlim |
+                               Vessel.ADFG.Number + fishery.year,
+                             data = activation_data_placebo_entry, cluster = ~primary.fishery)
+cat("\n----- Table 11 placebo split by entry status (printed only) -----\n")
+print(etable(model_placebo_entry, signif.code = c("***" = 0.01, "**" = 0.05, "*" = 0.10)))
+
+# Printed only. The shape behind each group's slope, as in Figure 10 but in
+# quintiles within each group. Both variables are residualized on the full
+# sample's vessel and fishery-year fixed effects (as Figure 10 does) and then
+# binned within the group. obs() maps the residuals back to their rows in case
+# fixest drops any observation.
+fe_resid <- function(var) {
+  m <- feols(as.formula(paste(var, "~ 1 | Vessel.ADFG.Number + fishery.year")), data = activation_data_entry)
+  out <- rep(NA_real_, nrow(activation_data_entry))
+  out[obs(m)] <- resid(m)
+  out
+}
+cat("\n----- Residualized activation by shock quintile within each entry group (printed only) -----\n")
+print(activation_data_entry %>%
+        mutate(resid.activated = fe_resid("activated"), resid.shock = fe_resid("shock")) %>%
+        filter(is.finite(resid.activated), is.finite(resid.shock)) %>%
+        group_by(entry.group) %>%
+        mutate(shock.quintile = ntile(resid.shock, 5)) %>%
+        group_by(entry.group, shock.quintile) %>%
+        summarise(mean.resid.shock = mean(resid.shock), mean.resid.activated = mean(resid.activated),
+                  se = sd(resid.activated) / sqrt(n()), n = n(), .groups = "drop"), n = Inf)
+
+# Plain numbers for bringing off the server
+entry_summary_csv <- bind_rows(
+  map_dfr(list(pooled = model_activation, two = model_entry_2, three = model_entry_3), function(m) {
+    tibble(term = names(coef(m)), coef = unname(coef(m)), se = unname(se(m)), p = unname(pvalue(m)),
+           n = nobs(m))
+  }, .id = "model"),
+  tibble(model = c("two", "three", "three", "three"),
+         term = c("equal lim vs nonlim", "equal lim vs other", "equal lim vs halsab", "equal halsab vs other"),
+         coef = c(test_lim_nonlim[["diff"]], test_lim_other[["diff"]], test_lim_halsab[["diff"]],
+                  test_halsab_other[["diff"]]),
+         se = c(test_lim_nonlim[["se"]], test_lim_other[["se"]], test_lim_halsab[["se"]],
+                test_halsab_other[["se"]]),
+         p = c(test_lim_nonlim[["p"]], test_lim_other[["p"]], test_lim_halsab[["p"]], test_halsab_other[["p"]]),
+         n = nobs(model_entry_3)),
+  entry_sample_summary %>% transmute(model = "sample", term = paste("n.obs", entry.group), coef = n.obs,
+                                     se = NA_real_, p = NA_real_, n = mean.activated)
+)
+write.csv(entry_summary_csv, file.path(table_dir, "table10b_activation_by_entry_status_summary.csv"),
+          row.names = FALSE)
+cat("Wrote table10b_activation_by_entry_status_summary.csv (in the sample rows, coef is the observation",
+    "count and n is the mean activation rate)\n")
 
 # ============================================================================
 # 6. Save
