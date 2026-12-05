@@ -156,7 +156,12 @@ residency_table_rows <- function(wedge) {
 }
 
 n_cols <- length(residency_table_headers)
-panel_header <- function(text) sprintf("\\multicolumn{%d}{l}{\\textit{%s}} \\\\", n_cols, text)
+# Each panel title is followed by an empty row so it reads as a title rather
+# than as the first row of the panel (chat 2026-12-04)
+panel_header <- function(text) c(
+  sprintf("\\multicolumn{%d}{l}{\\textit{%s}} \\\\", n_cols, text),
+  sprintf("\\multicolumn{%d}{l}{} \\\\", n_cols)
+)
 
 table3_lines <- c(
   paste0("% Written by 04e_table_wedge_by_residency.R on ", format(Sys.time(), "%Y-%m-%d %H:%M")),

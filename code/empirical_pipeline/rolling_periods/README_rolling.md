@@ -169,6 +169,7 @@ run_all_rolling.R                              # sources everything below in ord
   05b_table4_figure3_rolling_owner.R            # Table 4-rolling (owner)
   05c_table4_fishery_riskiness_rolling.R        # Table 4-rolling with fishery riskiness as a control, vessel and owner
   05d_table4_phi_channels_rolling.R             # Table 4-rolling with Phi split into pass-through and days, vessel (needs 12c_)
+  07c_tau_interaction_split_rolling.R           # Table 7/8-rolling interaction split into H_LR x tau and Phi x tau (needs 07b_)
 ```
 
 `05c_` adds fishery riskiness (the `U_fleet` factor of the CV breakdown in
@@ -198,6 +199,24 @@ two main pieces have the same coefficient. It reads
 `12c_` has to have been run after the change that saves that table. It
 writes `table4_phi_channels_rolling.tex` and
 `table4_phi_channels_summary_rolling.csv`. Vessel grain only.
+
+`07c_` splits the `H_bar x tau` interaction of Table 7-rolling (same-window
+`tau`) and Table 8-rolling (`tau.pre` from the preceding window) into
+`H_LR x tau` and `Phi x tau`, to see whether the turnover gradient runs
+through the long-run portfolio or through year-to-year instability. Each
+table has six columns, the `H_bar` model (which should reproduce the
+chapter's interaction), the split model, and the split model with `H_LR^2`,
+`Phi^2` and `H_LR x Phi` as curvature controls, each with primary-fishery
+and with vessel fixed effects. The test that the two interactions are equal
+comes from refitting with `H_bar` in place of `H_LR`, which gives the same
+fit with the `Phi x tau` coefficient equal to the difference. It also
+reports per-SD effects and implied slopes at percentiles of `tau`, and runs
+the stride-6 phase check on the Table 7 split columns (printed only, not
+added to the shared overlap table). It reads only
+`ch3_rolling_behavioral.rdata` from `07b_` and writes
+`table7_tau_split_hlr_phi_rolling.tex`,
+`table8_tau_split_hlr_phi_rolling.tex` and
+`tau_split_hlr_phi_summary_rolling.csv`. Vessel grain only.
 
 There is no `11b_`. Figure 7 (`11_switch_event_weights.R` in the baseline
 chain, switch events between consecutive trips weighted by co-participation

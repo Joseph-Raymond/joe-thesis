@@ -72,6 +72,12 @@
 # pass-through and the vessel's own days. It needs 01b_ and 12c_ (12c_ now
 # also saves its days table for it), so it goes after both.
 #
+# 07c_tau_interaction_split_rolling.R splits Table 7-rolling's and Table
+# 8-rolling's H_bar x tau interaction into H_LR x tau and Phi x tau. It only
+# reads 07b_'s saved intermediate data/ch3_rolling_behavioral.rdata, so it
+# could run any time after 07b_. It is appended at the end so the tested
+# order above does not change.
+#
 # THIS CANNOT BE RUN LOCALLY, same as run_all.R, see 00_setup.R.
 
 source("code/empirical_pipeline/rolling_periods/01b_build_rolling_panel.R")
@@ -89,3 +95,4 @@ source("code/empirical_pipeline/rolling_periods/01b_build_rolling_panel_owner.R"
 source("code/empirical_pipeline/rolling_periods/05b_table4_figure3_rolling_owner.R")
 source("code/empirical_pipeline/rolling_periods/05c_table4_fishery_riskiness_rolling.R")
 source("code/empirical_pipeline/rolling_periods/05d_table4_phi_channels_rolling.R")
+source("code/empirical_pipeline/rolling_periods/07c_tau_interaction_split_rolling.R")
