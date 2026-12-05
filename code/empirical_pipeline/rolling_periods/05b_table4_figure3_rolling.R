@@ -371,11 +371,20 @@ decomposition_path_long.rolling <- bind_rows(
 ) %>%
   filter(is.finite(estimate))
 
+# Legend labels in the same notation as equation (ch3-decomposed) in the
+# writeup. The color and fill scales get identical labels so ggplot keeps
+# one merged legend.
+figure4b_breaks <- c("g1 (H_LR)", "g2 (Phi)")
+figure4b_labels <- c(expression(italic(g)[1] ~ (italic(H)^{LR})),
+                     expression(italic(g)[2] ~ (Phi)))
+
 figure4b.rolling <- decomposition_path_long.rolling %>%
   ggplot(aes(x = window.start, y = estimate, color = coefficient, fill = coefficient)) +
   geom_ribbon(aes(ymin = estimate - 1.96 * se, ymax = estimate + 1.96 * se), alpha = 0.15, color = NA) +
   geom_line() +
   geom_point(size = 1.2) +
+  scale_color_discrete(breaks = figure4b_breaks, labels = figure4b_labels) +
+  scale_fill_discrete(breaks = figure4b_breaks, labels = figure4b_labels) +
   labs(
     title = "Table 4 decomposition coefficients, by rolling window",
     subtitle = "Separate cross-sectional fit per window, multi-fishery vessel-windows only, 95% CI ribbon",
