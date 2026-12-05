@@ -442,10 +442,10 @@ model_table13_col3 <- feols(activated ~ (shock * overlap.with.primary) + (shock 
 
 # dict relabels net.sim.z for the printed/exported table only, the column
 # itself stays net.sim.z so nothing else in this script needs to change if
-# the display label is tweaked later. overlap.with.primary and shock are
-# left undicted on purpose, matching how they render, undicted, in the
-# published table12_activation_by_seasonal_overlap.tex.
-table13_dict <- c(net.sim.z = "Network similarity (z-scored)")
+# the display label is tweaked later. The labels come from ACTIVATION_DICT
+# in 00_setup.R, the same ones 09_ uses for Table 12, so the two tables
+# match.
+table13_dict <- ACTIVATION_DICT
 
 etable(
   model_table13_col1, model_table13_col2, model_table13_col3,

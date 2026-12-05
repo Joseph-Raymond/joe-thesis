@@ -274,7 +274,7 @@ model_activation <- feols(activated ~ shock | Vessel.ADFG.Number + fishery.year,
 
 etable(
   model_activation,
-  headers = c("Activated"),
+  dict = ACTIVATION_DICT,
   tex = TRUE,
   file = file.path(table_dir, "table10_activation_on_primary_fishery_shock.tex"),
   replace = TRUE
@@ -399,6 +399,7 @@ model_placebo_joint <- feols(activated ~ shock + shock.future | Vessel.ADFG.Numb
 etable(
   model_activation_placebo_sample, model_placebo_joint,
   headers = c("Current shock only", "Current + future shock"),
+  dict = ACTIVATION_DICT,
   tex = TRUE,
   file = file.path(table_dir, "table11_placebo_future_shock.tex"),
   replace = TRUE
@@ -538,19 +539,13 @@ test_lim_other    <- equal_test(model_entry_3, "shock.lim", "shock.other")
 test_lim_halsab   <- equal_test(model_entry_3, "shock.lim", "shock.halsab")
 test_halsab_other <- equal_test(model_entry_3, "shock.halsab", "shock.other")
 
-dict_10b <- c(
-  activated = "Activated", shock = "Shock",
-  shock.lim = "Shock $\\times$ limited entry", shock.nonlim = "Shock $\\times$ not limited",
-  shock.halsab = "Shock $\\times$ halibut and sablefish", shock.other = "Shock $\\times$ other not limited",
-  Vessel.ADFG.Number = "Vessel", fishery.year = "Fishery-year", primary.fishery = "Primary fishery"
-)
 n_by_group <- setNames(entry_sample_summary$n.obs, entry_sample_summary$entry.group)
 n_or_zero <- function(g) if (is.na(n_by_group[g])) 0L else unname(n_by_group[g])
 
 etable(
   model_activation, model_entry_2, model_entry_3,
   headers = c("Pooled", "Limited vs not", "Three groups"),
-  dict = dict_10b,
+  dict = ACTIVATION_DICT,
   extralines = list(
     "_Observations, limited entry"                  = rep(format(n_or_zero("limited"), big.mark = ","), 3),
     "_Observations, halibut and sablefish"          = rep(format(n_or_zero("halsab"), big.mark = ","), 3),

@@ -322,7 +322,7 @@ model_table12 <- feols(activated ~ shock * overlap.with.primary | Vessel.ADFG.Nu
 
 etable(
   model_table12,
-  headers = c("Activated"),
+  dict = ACTIVATION_DICT,
   tex = TRUE,
   file = file.path(table_dir, "table12_activation_by_seasonal_overlap.tex"),
   replace = TRUE

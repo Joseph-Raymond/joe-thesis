@@ -175,6 +175,22 @@ TABLE4_DICT <- c(
   Vessel.ADFG.Number = "Vessel", File.Number = "Owner"
 )
 
+# Display labels for the activation tables (Tables 10, 10b and 11 in 08_,
+# Table 12 in 09_, Table 13 in 10_), used the same way as TABLE4_DICT. The
+# interaction terms are named in full so the part after the times sign stays
+# lower case.
+ACTIVATION_DICT <- c(
+  activated = "Activated",
+  shock = "Shock", shock.future = "Future shock",
+  overlap.with.primary = "Seasonal overlap with primary",
+  net.sim.z = "Network similarity (z-scored)",
+  "shock:overlap.with.primary" = "Shock $\\times$ seasonal overlap with primary",
+  "shock:net.sim.z" = "Shock $\\times$ network similarity (z-scored)",
+  shock.lim = "Shock $\\times$ limited entry", shock.nonlim = "Shock $\\times$ not limited",
+  shock.halsab = "Shock $\\times$ halibut and sablefish", shock.other = "Shock $\\times$ other not limited",
+  Vessel.ADFG.Number = "Vessel", fishery.year = "Fishery-year", primary.fishery = "Primary fishery"
+)
+
 # ---- small helpers ---------------------------------------------------
 
 strip_fishery_space <- function(x) str_replace_all(x, " ", "")
