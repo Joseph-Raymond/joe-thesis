@@ -18,8 +18,9 @@
 # over the window's eligible active years. The three-way version takes the
 # halibut and sablefish codes CFEC does not class as limited (species letters
 # B and C, the federal IFQ fisheries, where the CFEC card gives no access
-# without quota) out of the rest, which leaves other not limited as
-# interim-use cards for fisheries anyone can enter. Entry status comes from
+# without quota) out of the rest, which leaves other not limited as the
+# remaining interim-use cards (some of them, such as federal groundfish, are
+# still restricted by federal licenses, as the writeup notes). Entry status comes from
 # cfec_limited_status.csv, the same source and filter as Figure 1, Table 3 by
 # residency and 08_'s Table 10b, and a code with no status counts as not
 # limited.
@@ -58,7 +59,10 @@
 # change that adds n.held.fishery.sec4.limited and n.held.fishery.sec4.halsab
 # to owner_year. Neither 01b_ nor 05b_ has to be rerun. Writes
 # table4b_entry_status_rolling_owner.tex and
-# table4b_entry_status_summary_rolling_owner.csv. Owner grain only.
+# table4b_entry_status_summary_rolling_owner.csv, plus
+# table4b_entry_status_halsab_types_rolling_owner.csv from Section 4 (a
+# printed-only check of whether the halibut-sablefish coefficient comes from
+# on-and-off participation). Owner grain only.
 #
 # THIS CANNOT BE RUN LOCALLY, same as everything else here, see 00_setup.R.
 
@@ -241,10 +245,17 @@ dict_tex <- c(
 )
 blank_but_last <- function(x) c(rep("", length(models) - 1), x)
 
+# The split rows sit together at the top, then the rows every column shares.
+# The "%" prefix matches the original variable names, not the dict labels.
+row_order <- c("%^n.unfished.avg$", "%^n.unfished.lim.avg$", "%^n.unfished.nonlim.avg$",
+               "%^n.unfished.halsab.avg$", "%^n.unfished.other.avg$", "%^n.fished.avg$",
+               "%^H_LR$", "%^Phi$", "%^Phi_sq$")
+
 etable(
   models,
   headers = model_headers,
   dict = dict_tex,
+  order = row_order,
   extralines = list(
     "_Equal unfished coefficients, limited and not limited, $p$" = sapply(tests_lim_nonlim, fmt_p),
     "_Equal unfished coefficients, limited and other, $p$"       = blank_but_last(fmt_p(test_lim_other)),
@@ -257,7 +268,7 @@ etable(
 cat("\nWrote table4b_entry_status_rolling_owner.tex\n")
 
 cat("\n===== Table 4b-rolling (owner), unfished count split by entry status =====\n")
-print(etable(models, headers = gsub("$\\Phi^2$", "Phi^2", model_headers, fixed = TRUE),
+print(etable(models, headers = gsub("$\\Phi^2$", "Phi^2", model_headers, fixed = TRUE), order = row_order,
              signif.code = c("***" = 0.01, "**" = 0.05, "*" = 0.10)))
 
 cat("\nUnsplit unfished coefficient (column 1) -", round(coef(models$unsplit)[["n.unfished.avg"]], 4),
@@ -300,3 +311,87 @@ summary_tbl <- bind_rows(
 )
 write.csv(summary_tbl, file.path(table_dir, "table4b_entry_status_summary_rolling_owner.csv"), row.names = FALSE)
 cat("Wrote table4b_entry_status_summary_rolling_owner.csv\n")
+
+# ============================================================================
+# 4. Halibut and sablefish, on-and-off participation check (printed only)
+# ============================================================================
+# The three-way column puts the whole positive unfished coefficient on the
+# halibut and sablefish cards. A card with no quota behind it gives no
+# access, so an unfished card may mark a year in which an owner who usually
+# fishes halibut or sablefish did not. Such years are low-revenue years
+# almost by construction, which would raise CV directly (Phi only partly
+# absorbs it, because Phi tracks shares and not the revenue level). This
+# check sorts the owner-windows with any unfished halibut-sablefish card by
+# how the group was used across the window's eligible years.
+#   never fished   no halibut-sablefish landings in any year of the window
+#   on and off     at least one year with the group held but none of it
+#                  fished, and at least one year with some of it fished
+#   every year     some of it fished in every year it was held, so the
+#                  unfished count comes only from extra cards (for example
+#                  a sablefish card held next to a fished halibut card)
+# and interacts the halibut-sablefish unfished count with each type. If the
+# coefficient sits on the on-and-off windows, the mechanical reading fits
+# better than one about idle backup capacity.
+
+halsab_window <- entry_owner_year %>%
+  inner_join(owner_year_window_eligible.rolling %>% select(File.Number, Batch.Year, window.start),
+             by = c("File.Number", "Batch.Year"), relationship = "many-to-many") %>%
+  group_by(File.Number, window.start) %>%
+  summarise(yrs.halsab.idle   = sum(n.held.halsab > 0 & n.fished.halsab == 0),
+            yrs.halsab.fished = sum(n.fished.halsab > 0),
+            .groups = "drop")
+
+owner_halsab.rolling <- owner_entry.rolling %>%
+  inner_join(halsab_window, by = c("File.Number", "window.start")) %>%
+  mutate(
+    halsab.type = case_when(
+      n.unfished.halsab.avg == 0                  ~ "none",
+      yrs.halsab.fished == 0                      ~ "never fished",
+      yrs.halsab.idle > 0                         ~ "on and off",
+      TRUE                                        ~ "every year"
+    ),
+    d.halsab.never  = as.numeric(halsab.type == "never fished"),
+    d.halsab.onoff  = as.numeric(halsab.type == "on and off"),
+    d.halsab.every  = as.numeric(halsab.type == "every year"),
+    u.halsab.never  = n.unfished.halsab.avg * d.halsab.never,
+    u.halsab.onoff  = n.unfished.halsab.avg * d.halsab.onoff,
+    u.halsab.every  = n.unfished.halsab.avg * d.halsab.every
+  )
+stopifnot(nrow(owner_halsab.rolling) == nrow(owner_entry.rolling))
+
+cat("\n===== Halibut-sablefish unfished count by how the group was used in the window =====\n")
+halsab_types <- owner_halsab.rolling %>%
+  group_by(halsab.type) %>%
+  summarise(n.windows = n(),
+            mean.unfished.halsab = mean(n.unfished.halsab.avg),
+            share.of.halsab.unfished = sum(n.unfished.halsab.avg) / sum(owner_halsab.rolling$n.unfished.halsab.avg),
+            mean.rev.cv = mean(rev.cv), mean.Phi = mean(Phi),
+            .groups = "drop") %>%
+  mutate(across(where(is.double), ~ round(.x, 4)))
+print(halsab_types, n = Inf)
+
+rhs_types <- paste("n.unfished.lim.avg + n.unfished.other.avg + u.halsab.never + u.halsab.onoff +",
+                   "u.halsab.every + n.fished.avg + H_LR + Phi")
+model_types   <- fit(rhs_types, d = owner_halsab.rolling)
+model_types_d <- fit(paste(rhs_types, "+ d.halsab.never + d.halsab.onoff + d.halsab.every"),
+                     d = owner_halsab.rolling)
+cat("\n----- Three-way split, halibut-sablefish part by window type (printed only) -----\n")
+print(etable(models$three, model_types, model_types_d,
+             headers = c("Three-way", "By type", "By type + dummies"),
+             signif.code = c("***" = 0.01, "**" = 0.05, "*" = 0.10)))
+test_onoff_never <- equal_test(model_types_d, "u.halsab.onoff", "u.halsab.never")
+cat("Equal on-and-off and never-fished coefficients, with dummies - difference",
+    round(test_onoff_never[["diff"]], 4), "( se", round(test_onoff_never[["se"]], 4), "), p",
+    signif(test_onoff_never[["p"]], 3), "\n")
+
+write.csv(bind_rows(
+  halsab_types %>% mutate(model = "types", term = paste("sample", halsab.type)) %>%
+    transmute(model, term, n = n.windows, coef = mean.unfished.halsab, se = NA_real_, p = NA_real_),
+  map_dfr(list(types = model_types, types_d = model_types_d), function(m) {
+    tibble(n = nobs(m), term = names(coef(m)), coef = unname(coef(m)), se = unname(se(m)), p = unname(pvalue(m)))
+  }, .id = "model"),
+  tibble(model = "types_d", term = "equal onoff vs never", n = nobs(model_types_d),
+         coef = test_onoff_never[["diff"]], se = test_onoff_never[["se"]], p = test_onoff_never[["p"]])
+), file.path(table_dir, "table4b_entry_status_halsab_types_rolling_owner.csv"), row.names = FALSE)
+cat("Wrote table4b_entry_status_halsab_types_rolling_owner.csv (in the sample rows, coef is the mean",
+    "halibut-sablefish unfished count)\n")
