@@ -131,10 +131,21 @@ print(etable(
   m_decomposed_vfe_roll, m_decomposed_weighted_roll
 ))
 
-g2_share.rolling <- coef(m_decomposed_std_roll)["z.Phi"] /
-  (coef(m_decomposed_std_roll)["z.H_LR"] + coef(m_decomposed_std_roll)["z.Phi"])
-cat("Rolling standardized share of the decomposed slope loading onto Phi (g2_share):",
-    round(g2_share.rolling, 3), "\n")
+# FWL split of the conventional slope (see fwl_point() in 00_setup.R). This
+# replaces the old standardized ratio z.g2 / (z.g1 + z.g2), which is not a
+# decomposition of zeta_1 and should not be reported as Phi's share.
+# Columns (5) and (6) need their own zeta_1 and lambda_Phi with the same
+# fixed effects or weights, which Table 4 does not print, so they are fit here.
+fwl_vessel.rolling <- bind_rows(
+  fwl_split(vessel_multi.rolling, "prime.fishery.window + window.start", "Vessel.ADFG.Number",
+            label = "Vessel-windows, primary-fishery FE (Table 4 col 2)"),
+  fwl_split(vessel_multi.rolling, "Vessel.ADFG.Number + window.start", "Vessel.ADFG.Number",
+            label = "Vessel-windows, vessel FE (Table 4 col 5)"),
+  fwl_split(vessel_multi.rolling, "prime.fishery.window + window.start", "Vessel.ADFG.Number",
+            weights = ~inv.window.count.insample,
+            label = "Vessel-windows, inverse window-count weights (Table 4 col 6)")
+)
+print(fwl_vessel.rolling %>% select(label, stat, estimate, boot.se), n = Inf)
 
 cat("Wrote table4_decomposition_regression_rolling.tex. Table 4-rolling (multi-fishery) N:",
     nrow(vessel_multi.rolling), " distinct vessels:", n_distinct(vessel_multi.rolling$Vessel.ADFG.Number), "\n")
@@ -169,6 +180,16 @@ etable(
 
 cat("Wrote table4_decomposition_regression_pooled_rolling.tex. N:", nrow(vessel_analysis.rolling),
     " distinct vessels:", n_distinct(vessel_analysis.rolling$Vessel.ADFG.Number), "\n")
+
+# FWL split with specialists kept. Specialists sit at H_bar = 1 with Phi = 0,
+# so lambda_Phi can turn negative here and Phi's share of zeta_1 with it.
+fwl_vessel.rolling <- bind_rows(
+  fwl_vessel.rolling,
+  fwl_split(vessel_analysis.rolling, "prime.fishery.window + window.start", "Vessel.ADFG.Number",
+            label = "Vessel-windows, specialists included (pooled Table 4 col 2)")
+)
+write.csv(fwl_vessel.rolling, file.path(table_dir, "table4_fwl_split_rolling.csv"), row.names = FALSE)
+cat("Wrote table4_fwl_split_rolling.csv\n")
 
 # ============================================================================
 # 4. Figure 3-rolling. Passive buy-and-hold benchmark scatter
@@ -386,7 +407,7 @@ figure4b.rolling <- decomposition_path_long.rolling %>%
   scale_color_discrete(breaks = figure4b_breaks, labels = figure4b_labels) +
   scale_fill_discrete(breaks = figure4b_breaks, labels = figure4b_labels) +
   labs(
-    title = "Table 4 decomposition coefficients, by rolling window",
+    title = "Decomposition coefficients, by rolling window",
     subtitle = "Separate cross-sectional fit per window, multi-fishery vessel-windows only, 95% CI ribbon",
     x = "Window start year", y = "Coefficient (levels)", color = NULL, fill = NULL
   ) +

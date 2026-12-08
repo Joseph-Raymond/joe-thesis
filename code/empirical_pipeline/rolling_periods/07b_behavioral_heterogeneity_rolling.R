@@ -227,9 +227,10 @@ figure8b.rolling <- slope_path.rolling %>%
   scale_color_manual(values = c("Low turnover" = "steelblue", "High turnover" = "firebrick")) +
   scale_fill_manual(values = c("Low turnover" = "steelblue", "High turnover" = "firebrick")) +
   labs(
-    title = "CV-on-H_bar slope by turnover type, by rolling window",
-    subtitle = "Separate cross-sectional fit per window and type, 95% CI ribbon. Chapter 2 predicts High above Low throughout",
-    x = "Window start year", y = "Estimated slope, log(rev.cv) ~ H_bar", color = NULL, fill = NULL
+    title = expression("Slope of log revenue CV on" ~ bar(italic(H)) * ", by turnover type and rolling window"),
+    subtitle = "Separate cross-sectional fit per window and type, 95% CI ribbon",
+    x = "Window start year", y = expression("Estimated slope of log CV on" ~ bar(italic(H))),
+    color = NULL, fill = NULL
   ) +
   theme_minimal()
 

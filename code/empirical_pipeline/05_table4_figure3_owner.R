@@ -126,12 +126,12 @@ etable(
 
 print(etable(model_baseline_owner, model_decomposed_owner, model_baseline_std_owner, model_decomposed_std_owner))
 
-# Share of b1 that loads onto Phi rather than H_LR, only meaningful for the
-# standardized models since that is the scale on which "loads onto Phi" is
-# defined.
-g2_share_owner <- coef(model_decomposed_std_owner)["z.Phi"] /
-  (coef(model_decomposed_std_owner)["z.H_LR"] + coef(model_decomposed_std_owner)["z.Phi"])
-cat("Standardized share of the decomposed slope loading onto Phi (owner) -", round(g2_share_owner, 3), "\n")
+# FWL split of the conventional slope b1 (see fwl_point() in 00_setup.R).
+# This replaces the old standardized ratio z.g2 / (z.g1 + z.g2), which is not
+# a decomposition of b1 and should not be reported as Phi's share.
+fwl_lifetime_owner <- fwl_split(owner_multi, "prime.fishery", "File.Number",
+                                label = "Lifetime owners (lifetime owner Table 4 col 2)")
+print(fwl_lifetime_owner %>% select(label, stat, estimate, boot.se), n = Inf)
 
 # ----------------------------------------------------------------------
 # Robustness. Same four models on the full pooled sample (specialists and
@@ -224,6 +224,16 @@ print(etable(
 ))
 
 cat("Wrote table4_decomposition_regression_owner_residency.tex\n")
+
+fwl_lifetime_owner <- bind_rows(
+  fwl_lifetime_owner,
+  fwl_split(owner_multi_resid, "prime.fishery", "File.Number", controls = "residency",
+            label = "Lifetime owners, residency control (lifetime owner residency table col 2)"),
+  fwl_split(owner_analysis, "prime.fishery", "File.Number",
+            label = "Lifetime owners, specialists included (pooled lifetime owner Table 4 col 2)")
+)
+write.csv(fwl_lifetime_owner, file.path(table_dir, "table4_fwl_split_lifetime_owner.csv"), row.names = FALSE)
+cat("Wrote table4_fwl_split_lifetime_owner.csv\n")
 
 # ============================================================================
 # Figure 3 (owner). Passive buy-and-hold benchmark vs realized CV

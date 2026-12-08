@@ -179,10 +179,19 @@ print(etable(
   m_decomposed_ownerfe_roll_owner, m_decomposed_weighted_roll_owner
 ))
 
-g2_share_roll_owner <- coef(m_decomposed_std_roll_owner)["z.Phi"] /
-  (coef(m_decomposed_std_roll_owner)["z.H_LR"] + coef(m_decomposed_std_roll_owner)["z.Phi"])
-cat("Rolling standardized share of the decomposed slope loading onto Phi, owner (g2_share) -",
-    round(g2_share_roll_owner, 3), "\n")
+# FWL split of the conventional slope (see fwl_point() in 00_setup.R). This
+# replaces the old standardized ratio z.g2 / (z.g1 + z.g2), which is not a
+# decomposition of zeta_1 and should not be reported as Phi's share.
+fwl_owner.rolling <- bind_rows(
+  fwl_split(owner_multi.rolling, "prime.fishery.window + window.start", "File.Number",
+            label = "Owner-windows, primary-fishery FE (Table 4-owner col 2)"),
+  fwl_split(owner_multi.rolling, "File.Number + window.start", "File.Number",
+            label = "Owner-windows, owner FE (Table 4-owner col 5)"),
+  fwl_split(owner_multi.rolling, "prime.fishery.window + window.start", "File.Number",
+            weights = ~inv.window.count.insample,
+            label = "Owner-windows, inverse window-count weights (Table 4-owner col 6)")
+)
+print(fwl_owner.rolling %>% select(label, stat, estimate, boot.se), n = Inf)
 
 cat("Wrote table4_decomposition_regression_rolling_owner.tex. Table 4-rolling owner (multi-fishery) N -",
     nrow(owner_multi.rolling), ", distinct owners -", n_distinct(owner_multi.rolling$File.Number), "\n")
@@ -240,6 +249,13 @@ print(etable(
 
 cat("Wrote table4_decomposition_regression_rolling_owner_residency.tex\n")
 
+fwl_owner.rolling <- bind_rows(
+  fwl_owner.rolling,
+  fwl_split(owner_multi_resid.rolling, "prime.fishery.window + window.start", "File.Number",
+            controls = "residency",
+            label = "Owner-windows, residency control (residency table col 2)")
+)
+
 # ============================================================================
 # 3. Table 4-pooled-rolling (owner), robustness, specialists included
 # ============================================================================
@@ -274,6 +290,16 @@ etable(
 
 cat("Wrote table4_decomposition_regression_pooled_rolling_owner.tex. N -", nrow(owner_analysis.rolling),
     ", distinct owners -", n_distinct(owner_analysis.rolling$File.Number), "\n")
+
+# FWL split with specialists kept (lambda_Phi can turn negative, see the
+# vessel twin in 05b_table4_figure3_rolling.R).
+fwl_owner.rolling <- bind_rows(
+  fwl_owner.rolling,
+  fwl_split(owner_analysis.rolling, "prime.fishery.window + window.start", "File.Number",
+            label = "Owner-windows, specialists included (pooled Table 4-owner col 2)")
+)
+write.csv(fwl_owner.rolling, file.path(table_dir, "table4_fwl_split_rolling_owner.csv"), row.names = FALSE)
+cat("Wrote table4_fwl_split_rolling_owner.csv\n")
 
 # ============================================================================
 # 4. Figure 3-rolling (owner). Passive buy-and-hold benchmark scatter

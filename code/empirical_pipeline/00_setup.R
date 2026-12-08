@@ -255,5 +255,86 @@ deflate <- function(df, dollar_col, deflator) {
     select(-deflator)
 }
 
+# ---- FWL split of the conventional CV-on-Hbar slope (Table 4 family) ----
+#
+# Because H_bar = H_LR + Phi, the Frisch-Waugh-Lovell theorem splits the
+# conventional slope zeta_1 (CV on H_bar) exactly,
+#   zeta_1 = g_1 * lambda_H + g_2 * lambda_Phi,   lambda_H + lambda_Phi = 1,
+# where g_1 and g_2 come from CV on H_LR and Phi, and lambda_Phi is the slope
+# from Phi on H_bar, all three fit with the same fixed effects, controls,
+# weights and rows. Phi's share of zeta_1 is g_2 * lambda_Phi / zeta_1, and it
+# is the same whether or not the variables are standardized.
+#
+# Do NOT report the ratio g_2z / (g_1z + g_2z) of standardized coefficients as
+# Phi's share. It is not a decomposition of zeta_1 (committee comment received
+# 2026-12-07). Standardized coefficients are still fine as per-SD comparisons.
+#
+# fwl_point() returns the point estimates. fwl_split() adds standard errors
+# from a cluster bootstrap that resamples whole clusters (vessels or owners)
+# with replacement and refits all three regressions on each draw. A cluster
+# drawn twice gets a new id each time, so a fixed effect on that cluster
+# treats the copies as separate units. The bootstrap does not resample window
+# start years, so it ignores the second clustering dimension of the tables.
+
+fwl_point <- function(data, fe, controls = NULL, weights = NULL) {
+  ctrl <- if (is.null(controls)) "" else paste("+", paste(controls, collapse = " + "))
+  fit <- function(lhs, rhs) {
+    feols(as.formula(paste(lhs, "~", rhs, ctrl, "|", fe)), data = data,
+          weights = weights, vcov = "iid", notes = FALSE, warn = FALSE)
+  }
+  m_base <- fit("rev.cv", "H_bar")
+  m_dec  <- fit("rev.cv", "H_LR + Phi")
+  m_lam  <- fit("Phi", "H_bar")
+  # The identity needs the same rows in all three fits. Fixed-effect
+  # singleton or perfect-fit removal depends only on the fixed effects here,
+  # so the row sets should match, but check rather than assume.
+  if (!(identical(obs(m_base), obs(m_dec)) && identical(obs(m_base), obs(m_lam)))) {
+    stop("fwl_point: the three regressions use different rows, so the split would not add up")
+  }
+  zeta <- coef(m_base)[["H_bar"]]
+  g1 <- coef(m_dec)[["H_LR"]]
+  g2 <- coef(m_dec)[["Phi"]]
+  lam <- coef(m_lam)[["H_bar"]]
+  out <- c(zeta1 = zeta, g1 = g1, g2 = g2, lambda.phi = lam,
+           contrib.hlr = g1 * (1 - lam), contrib.phi = g2 * lam,
+           share.phi = g2 * lam / zeta, ratio.zeta1.g1 = zeta / g1)
+  gap <- out[["contrib.hlr"]] + out[["contrib.phi"]] - zeta
+  if (abs(gap) > 1e-6 * max(1, abs(zeta))) {
+    stop("fwl_point: contributions do not add up to zeta_1 (gap ", signif(gap, 3), ")")
+  }
+  out
+}
+
+fwl_split <- function(data, fe, cluster, controls = NULL, weights = NULL,
+                      n_boot = 200, seed = 2027, label = "") {
+  keep_vars <- unique(c("rev.cv", "H_bar", "H_LR", "Phi", cluster, controls,
+                        all.vars(as.formula(paste("~", fe))),
+                        if (!is.null(weights)) all.vars(weights)))
+  d0 <- data %>%
+    filter(is.finite(rev.cv), is.finite(H_bar), is.finite(H_LR), is.finite(Phi)) %>%
+    select(all_of(keep_vars))
+  point <- fwl_point(d0, fe, controls, weights)
+  # Rows the regressions actually use (feols drops fixed-effect singletons),
+  # so N matches the printed tables rather than the rows passed in
+  ctrl <- if (is.null(controls)) "" else paste("+", paste(controls, collapse = " + "))
+  n_used <- nobs(feols(as.formula(paste("rev.cv ~ H_bar", ctrl, "|", fe)), data = d0,
+                       weights = weights, notes = FALSE, warn = FALSE))
+  rows_by_id <- split(seq_len(nrow(d0)), d0[[cluster]])
+  set.seed(seed)
+  draws <- t(replicate(n_boot, {
+    pick <- sample(length(rows_by_id), length(rows_by_id), replace = TRUE)
+    idx  <- unlist(rows_by_id[pick], use.names = FALSE)
+    d    <- d0[idx, ]
+    d[[cluster]] <- rep(seq_along(pick), lengths(rows_by_id[pick]))
+    fwl_point(d, fe, controls, weights)
+  }))
+  # The bootstrap resamples whole clusters (vessels or owners, with every
+  # window they appear in) and does not resample window years
+  tibble(label = label, n = n_used, n.clusters = length(rows_by_id),
+         stat = names(point), estimate = unname(point),
+         boot.se = unname(apply(draws, 2, sd)[names(point)]),
+         n.boot = n_boot)
+}
+
 cat("00_setup.R loaded. MIN_ACTIVE_YEARS =", MIN_ACTIVE_YEARS,
     ", MIN_YEAR =", MIN_YEAR, "\n")

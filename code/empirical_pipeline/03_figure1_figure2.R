@@ -245,10 +245,27 @@ if (file.exists(vessel_register_path)) {
 
   # panel_col names a column to facet on (one panel per value, stacked so
   # the 16 gear classes keep their full width), or NULL for a single panel.
-  plot_figure2 <- function(df, subtitle, file_name, panel_col = NULL, height = 5.5) {
+  #
+  # Boxes with fewer than min_n vessel-gear pairs are dropped, and each box
+  # left is labelled with its count above the plot area. Added 2026-12-08
+  # after a committee reader asked how many 60-foot-and-over vessels sit
+  # behind boxes like diving and hand picking (16 in the all-permits panel).
+  # Both layers use the same position_dodge so the labels sit over their box.
+  plot_figure2 <- function(df, subtitle, file_name, panel_col = NULL, height = 5.5, min_n = 10) {
+    group_cols <- c("gear_class", "length.bin", panel_col)
+    box_n <- df %>% count(across(all_of(group_cols)), name = "box.n")
+    cat("Boxes dropped from", file_name, "for fewer than", min_n, "vessel-gear pairs -",
+        sum(box_n$box.n < min_n), "of", nrow(box_n), "\n")
+    print(box_n %>% filter(box.n < min_n), n = Inf)
+    df <- df %>% semi_join(box_n %>% filter(box.n >= min_n), by = group_cols)
+    label_df <- box_n %>% filter(box.n >= min_n)
+    dodge <- position_dodge(width = 0.8)
     fig <- df %>%
       ggplot(aes(x = gear_class, y = mean.unused.count.share, fill = length.bin)) +
-      geom_boxplot(outlier.size = 0.5, linewidth = 0.3) +
+      geom_boxplot(outlier.size = 0.5, linewidth = 0.3, position = dodge) +
+      geom_text(data = label_df, aes(x = gear_class, y = 1.07, label = box.n, group = length.bin),
+                position = dodge, size = 1.5, angle = 90, hjust = 0, inherit.aes = FALSE) +
+      scale_y_continuous(breaks = seq(0, 1, 0.25), limits = c(0, 1.2)) +
       labs(
         title = "Distribution of the unused permit share across vessels",
         subtitle = subtitle,

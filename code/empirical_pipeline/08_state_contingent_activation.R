@@ -284,6 +284,112 @@ print(etable(model_activation))
 
 cat("Wrote table10_activation_on_primary_fishery_shock.tex\n")
 
+# ----------------------------------------------------------------------------
+# 3a. Check. The same model with the shock built on whole weight
+# ----------------------------------------------------------------------------
+# Added 2026-12-08. Pounds..Detail. is weight as delivered. For halibut it
+# falls to about 0.8 of Whole.Pounds..Detail. from 2009 on (the BIT benchmark
+# work, diagnostic_b06b_disposition.R). A change in reporting basis puts a step
+# into a fishery's pounds series, and the shock standardizes against the whole
+# series, so the step would read as a run of good years before it and bad years
+# after it. This block rebuilds the shock the same way from whole weight, refits
+# Table 10 on the rows where both shocks exist, and writes the two coefficients
+# side by side. It overwrites nothing.
+#
+# Whole weight may be missing for some tickets or years. A fishery-year with
+# missing whole weight must not be summed as if it were zero, because that
+# reads as a very bad year and also shifts the fishery's mean and SD. So the
+# block first reports coverage, then keeps only fishery-years where at most
+# MAX_MISSING_WHOLE of ticket rows lack whole weight, and builds the reference
+# mean and SD from those years only. Fishery-years that fail the test get no
+# whole-weight shock and drop out of both fits below, so the comparison is on
+# complete years only.
+#
+# Reading the result. If the coefficients differ by more than about one
+# standard error on these common rows, and the coverage table shows good
+# whole-weight coverage, the main shock should move to whole weight.
+MAX_MISSING_WHOLE <- 0.01
+if ("Whole.Pounds..Detail." %in% names(catch_data_temp)) {
+  # Strip commas in case the field is stored as text, as
+  # diagnostic_b06b_disposition.R does when it reads the raw ticket files
+  w_raw <- catch_data_temp[["Whole.Pounds..Detail."]]
+  w_num <- if (is.numeric(w_raw)) as.numeric(w_raw) else as.numeric(gsub(",", "", as.character(w_raw)))
+  cw <- catch_data_temp %>%
+    select(Vessel.ADFG.Number, Fishery, Batch.Year, Pounds..Detail.) %>%
+    mutate(w.pounds = w_num)
+  rm(w_raw, w_num)
+
+  coverage_by_year <- cw %>%
+    group_by(Batch.Year) %>%
+    summarise(share.rows.missing.whole = mean(is.na(w.pounds)),
+              ratio.whole.to.delivered = sum(w.pounds, na.rm = TRUE) /
+                pmax(sum(Pounds..Detail.[!is.na(w.pounds)], na.rm = TRUE), 1),
+              .groups = "drop")
+  cat("\n===== Whole-weight coverage by year (all fisheries) =====\n")
+  print(coverage_by_year, n = Inf)
+  write.csv(coverage_by_year, file.path(table_dir, "table10_shock_weight_field_coverage_by_year.csv"),
+            row.names = FALSE)
+
+  fy_w <- cw %>%
+    group_by(Fishery, Batch.Year) %>%
+    summarise(total.pounds  = sum(w.pounds, na.rm = TRUE),
+              n.vessels     = n_distinct(Vessel.ADFG.Number),
+              share.missing = mean(is.na(w.pounds)),
+              .groups = "drop") %>%
+    mutate(complete.whole = share.missing <= MAX_MISSING_WHOLE,
+           total.pounds   = if_else(complete.whole, total.pounds, NA_real_))
+  cat("Fishery-years with more than", MAX_MISSING_WHOLE, "of rows missing whole weight (no whole-weight shock):",
+      sum(!fy_w$complete.whole), "of", nrow(fy_w), "\n")
+  vfy_w <- cw %>%
+    group_by(Vessel.ADFG.Number, Fishery, Batch.Year) %>%
+    summarise(own.pounds = sum(w.pounds, na.rm = TRUE), .groups = "drop")
+  ref_w <- fy_w %>%
+    filter(complete.whole) %>%
+    mutate(fleet.mean.pounds = total.pounds / pmax(n.vessels, 1)) %>%
+    group_by(Fishery) %>%
+    summarise(ref.mean = mean(fleet.mean.pounds), ref.sd = sd(fleet.mean.pounds), n.years.fishery = n(),
+              .groups = "drop") %>%
+    filter(n.years.fishery >= 5, ref.sd > 0)
+  shock_w <- second_half_years %>%
+    inner_join(predetermined_primary, by = "Vessel.ADFG.Number") %>%
+    left_join(fy_w, by = c("primary.fishery" = "Fishery", "Batch.Year")) %>%
+    left_join(vfy_w %>% rename(own.pounds.primary = own.pounds),
+              by = c("Vessel.ADFG.Number", "primary.fishery" = "Fishery", "Batch.Year")) %>%
+    mutate(
+      own.pounds.primary  = replace_na(own.pounds.primary, 0),
+      n.remaining.vessels = replace_na(n.vessels, 0) - as.integer(own.pounds.primary > 0),
+      # NA, not zero, when the fishery-year is missing or fails the coverage test
+      loo.mean.pounds     = if_else(n.remaining.vessels >= 1 & complete.whole %in% TRUE,
+                                    (total.pounds - own.pounds.primary) / n.remaining.vessels,
+                                    NA_real_)
+    ) %>%
+    left_join(ref_w, by = c("primary.fishery" = "Fishery")) %>%
+    transmute(Vessel.ADFG.Number, Batch.Year, shock.whole = (loo.mean.pounds - ref.mean) / ref.sd)
+  d_w <- activation_data %>%
+    left_join(shock_w, by = c("Vessel.ADFG.Number", "Batch.Year")) %>%
+    filter(is.finite(shock.whole))
+  m_same_rows <- feols(activated ~ shock | Vessel.ADFG.Number + fishery.year, data = d_w,
+                       cluster = ~primary.fishery)
+  m_whole <- feols(activated ~ shock.whole | Vessel.ADFG.Number + fishery.year, data = d_w,
+                   cluster = ~primary.fishery)
+  if (nobs(m_same_rows) != nobs(m_whole)) stop("Weight-field check fits used different rows")
+  shock_field_check <- tibble(
+    shock.field = c("Pounds..Detail.", "Whole.Pounds..Detail."),
+    estimate    = c(coef(m_same_rows)[["shock"]], coef(m_whole)[["shock.whole"]]),
+    se          = c(se(m_same_rows)[["shock"]], se(m_whole)[["shock.whole"]]),
+    n           = c(nobs(m_same_rows), nobs(m_whole)),
+    n.table10   = nobs(model_activation),
+    corr.shocks = cor(d_w$shock, d_w$shock.whole),
+    fishery.years.dropped.coverage = sum(!fy_w$complete.whole)
+  )
+  print(shock_field_check)
+  write.csv(shock_field_check, file.path(table_dir, "table10_shock_weight_field_check.csv"), row.names = FALSE)
+  cat("Wrote table10_shock_weight_field_check.csv and table10_shock_weight_field_coverage_by_year.csv\n")
+  rm(cw, fy_w, vfy_w, ref_w, shock_w, d_w, coverage_by_year)
+} else {
+  cat("Whole.Pounds..Detail. is not in catch_data_temp, so the shock weight-field check was skipped.\n")
+}
+
 # The shock varies only at (vessel, year), via each vessel's fixed primary
 # fishery, so it is identified off WITHIN-fishery.year variation in shock
 # across vessels with DIFFERENT primary fisheries. A fishery.year cell
@@ -624,6 +730,115 @@ write.csv(entry_summary_csv, file.path(table_dir, "table10b_activation_by_entry_
           row.names = FALSE)
 cat("Wrote table10b_activation_by_entry_status_summary.csv (in the sample rows, coef is the observation",
     "count and n is the mean activation rate)\n")
+
+# ============================================================================
+# 5c. Table 10c. Correlated risk between the primary and the held fishery
+# ============================================================================
+#
+# Added 2026-12-08 after a committee reader (JNS) asked whether the small
+# response in Table 10 could come from correlated risk. A held permit is a
+# poor hedge if its fishery tends to have bad years at the same time as the
+# vessel's primary fishery, so a vessel would have little reason to fish it
+# after a bad primary year. If that explains the small average response, the
+# shock coefficient should be more negative for held fisheries whose
+# fleet-level landings move independently of (or against) the primary
+# fishery's, and close to zero where the two move together. That is a
+# POSITIVE shock x correlation interaction.
+#
+# The correlation is between the two fisheries' fleet-mean landed pounds per
+# vessel (the series the shock is standardized on), over every panel year in
+# which both fisheries have landings, kept only for pairs with at least
+# MIN_PAIR_YEARS shared years. It describes the fishery pair, so neither the
+# vessel nor the fishery-year fixed effect absorbs it, and its main effect is
+# estimated. It uses the whole panel rather than a leave-one-out series, the
+# same choice as the seasonal-overlap measure in 09_seasonal_overlap.R. The
+# shock is itself built from the primary fishery's fleet series, so a high
+# correlation also means the held fishery's own landings were likely low in
+# the same bad year, which is the correlated-risk story being tested and not
+# a separate confound.
+#
+# A correlation in levels over about thirty years can be driven by common
+# trends (two fisheries that both grew over the panel) rather than by shared
+# bad years. So the table also reports the correlation of year-to-year changes
+# (first differences over consecutive shared years), which removes a common
+# trend. All columns use the rows where both correlations exist, so they share
+# one sample.
+
+MIN_PAIR_YEARS <- 10
+
+safe_cor <- function(x, y, min_n) {
+  ok <- is.finite(x) & is.finite(y)
+  if (sum(ok) >= min_n && sd(x[ok]) > 0 && sd(y[ok]) > 0) cor(x[ok], y[ok]) else NA_real_
+}
+
+fleet_mean_pounds <- fishery_year_quantity %>%
+  mutate(fleet.mean.pounds = total.pounds / pmax(n.vessels, 1)) %>%
+  select(Fishery, Batch.Year, fleet.mean.pounds)
+
+pair_correlation <- activation_data %>%
+  distinct(primary.fishery, Fishery) %>%
+  inner_join(fleet_mean_pounds %>% rename(pounds.primary = fleet.mean.pounds),
+             by = c("primary.fishery" = "Fishery"), relationship = "many-to-many") %>%
+  inner_join(fleet_mean_pounds %>% rename(pounds.held = fleet.mean.pounds),
+             by = c("Fishery", "Batch.Year")) %>%
+  arrange(primary.fishery, Fishery, Batch.Year) %>%
+  group_by(primary.fishery, Fishery) %>%
+  mutate(
+    consecutive = (Batch.Year - lag(Batch.Year)) == 1,
+    d.primary   = if_else(consecutive %in% TRUE, pounds.primary - lag(pounds.primary), NA_real_),
+    d.held      = if_else(consecutive %in% TRUE, pounds.held - lag(pounds.held), NA_real_)
+  ) %>%
+  summarise(
+    n.pair.years   = n(),
+    pair.corr      = safe_cor(pounds.primary, pounds.held, MIN_PAIR_YEARS),
+    n.diff.years   = sum(is.finite(d.primary) & is.finite(d.held)),
+    pair.corr.diff = safe_cor(d.primary, d.held, MIN_PAIR_YEARS - 1),
+    .groups = "drop"
+  )
+
+activation_corr <- activation_data %>%
+  left_join(pair_correlation, by = c("primary.fishery", "Fishery")) %>%
+  filter(is.finite(pair.corr), is.finite(pair.corr.diff)) %>%
+  mutate(corr.tercile = ntile(pair.corr, 3))
+
+cat("\n===== Table 10c, correlated risk =====\n")
+cat("Activation rows with both pair correlations:", nrow(activation_corr), "of", nrow(activation_data),
+    "( pairs with a levels correlation:", sum(is.finite(pair_correlation$pair.corr)),
+    ", with both:", sum(is.finite(pair_correlation$pair.corr) & is.finite(pair_correlation$pair.corr.diff)),
+    "of", nrow(pair_correlation), ")\n")
+print(summary(activation_corr$pair.corr))
+print(summary(activation_corr$pair.corr.diff))
+cat("Correlation between the levels and first-difference measures, across activation rows:",
+    round(cor(activation_corr$pair.corr, activation_corr$pair.corr.diff), 3), "\n")
+print(activation_corr %>% group_by(corr.tercile) %>%
+        summarise(min.corr = min(pair.corr), max.corr = max(pair.corr), n = n(),
+                  mean.activated = mean(activated), .groups = "drop"))
+
+# Column 1 repeats Table 10 on the rows with a pair correlation, so any change
+# in columns 2 and 3 is not a change of sample
+model_corr_base <- feols(activated ~ shock | Vessel.ADFG.Number + fishery.year,
+                         data = activation_corr, cluster = ~primary.fishery)
+model_corr_lin  <- feols(activated ~ shock + pair.corr + shock:pair.corr | Vessel.ADFG.Number + fishery.year,
+                         data = activation_corr, cluster = ~primary.fishery)
+model_corr_bins <- feols(activated ~ i(corr.tercile, shock) + i(corr.tercile, ref = 1) |
+                           Vessel.ADFG.Number + fishery.year,
+                         data = activation_corr, cluster = ~primary.fishery)
+model_corr_diff <- feols(activated ~ shock + pair.corr.diff + shock:pair.corr.diff | Vessel.ADFG.Number + fishery.year,
+                         data = activation_corr, cluster = ~primary.fishery)
+
+etable(
+  model_corr_base, model_corr_lin, model_corr_bins, model_corr_diff,
+  dict = c(ACTIVATION_DICT, pair.corr = "Correlation with primary",
+           "shock:pair.corr" = "Shock $\\times$ correlation with primary",
+           pair.corr.diff = "Correlation with primary, changes",
+           "shock:pair.corr.diff" = "Shock $\\times$ correlation with primary, changes",
+           corr.tercile = "Correlation tercile"),
+  tex = TRUE,
+  file = file.path(table_dir, "table10c_activation_by_pair_correlation.tex"),
+  replace = TRUE
+)
+print(etable(model_corr_base, model_corr_lin, model_corr_bins, model_corr_diff))
+cat("Wrote table10c_activation_by_pair_correlation.tex\n")
 
 # ============================================================================
 # 6. Save

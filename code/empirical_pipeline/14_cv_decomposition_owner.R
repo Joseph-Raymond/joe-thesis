@@ -610,11 +610,13 @@ cat("Wrote cv_decomposition_by_phi_owner.csv\n")
 # Figure, rolling grain, one panel per quantity. The dashed line at 1 marks
 # no effect for the two ratio factors.
 
+# Plotmath strings, parsed by label_parsed in facet_wrap below, so the panel
+# titles use the writeup's notation (U^fleet, CV^scaled)
 FACET_LABELS <- c(
-  "Realized CV",
-  "Fishery riskiness (U fleet)",
-  "Pattern of active years (CV fleet-scaled / U fleet)",
-  "Owner's own volatility (CV / CV fleet-scaled)"
+  "Realized~CV",
+  "Fishery~riskiness~(italic(U)^fleet)",
+  "Pattern~of~active~years~(CV^scaled/italic(U)^fleet)",
+  "Owner*\"'s\"~own~volatility~(CV/CV^scaled)"
 )
 
 fig_decomp_data <- cv_decomp_owner_by_phi %>%
@@ -628,7 +630,7 @@ fig_decomp_data <- cv_decomp_owner_by_phi %>%
     hi  = exp(mean + 1.96 * se),
     quantity = factor(quantity, levels = decomp_vars, labels = FACET_LABELS),
     bin.label = factor(bin.label, levels = c("Specialists", paste0("Q", seq_len(N_DECOMP_BINS))),
-                       labels = c("Specialists\n(Phi = 0)", paste0("Q", seq_len(N_DECOMP_BINS)))),
+                       labels = c("Specialists", paste0("Q", seq_len(N_DECOMP_BINS)))),
     is.specialist.bin = bin.order == 0
   )
 
@@ -644,11 +646,11 @@ figure_cv_decomp_owner <- fig_decomp_data %>%
   # The line layer has no specialists and would otherwise set the x order,
   # pushing the specialist point to the far right
   scale_x_discrete(limits = levels(fig_decomp_data$bin.label)) +
-  facet_wrap(~quantity, ncol = 2, scales = "free_y") +
+  facet_wrap(~quantity, ncol = 2, scales = "free_y", labeller = label_parsed) +
   labs(
-    title = "Realized CV and its factors (owner, rolling)",
-    subtitle = "Geometric means by reallocation intensity, two-stage owner-clustered 95% CIs",
-    x = "Reallocation intensity (Phi), specialists then increasing bins",
+    title = expression("Realized CV and its three factors, by bin of" ~ Phi),
+    subtitle = "Rolling owner-windows, geometric means with two-stage owner-clustered 95% CIs",
+    x = expression("Share instability" ~ (Phi) * ", specialists" ~ (Phi == 0) ~ "then increasing bins"),
     y = "Geometric mean"
   ) +
   theme_minimal()

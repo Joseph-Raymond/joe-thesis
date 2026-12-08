@@ -83,7 +83,24 @@ held_pairs <- vessel_fishery_year %>%
 
 fishery_size <- held_pairs %>% count(Fishery, name = "N_f")
 
-MIN_NETWORK_VESSELS <- 10
+# The floor can be changed for a diagnostic run without editing this file,
+# by calling Sys.setenv(CH3_MIN_NETWORK_VESSELS = 3) before source(). An
+# environment variable is used because 00_setup.R clears the workspace, so an
+# R variable set beforehand would be wiped. Any floor other than the default
+# writes its figures with a "_floorN" suffix, so a diagnostic run never
+# overwrites the Figure 7/7b files the appendix uses.
+MIN_NETWORK_VESSELS_DEFAULT <- 10L
+MIN_NETWORK_VESSELS <- as.integer(Sys.getenv("CH3_MIN_NETWORK_VESSELS",
+                                             unset = MIN_NETWORK_VESSELS_DEFAULT))
+if (is.na(MIN_NETWORK_VESSELS) || MIN_NETWORK_VESSELS < 1L) {
+  stop("CH3_MIN_NETWORK_VESSELS must be a positive whole number")
+}
+fig_suffix <- if (MIN_NETWORK_VESSELS == MIN_NETWORK_VESSELS_DEFAULT) "" else
+  paste0("_floor", MIN_NETWORK_VESSELS)
+if (fig_suffix != "") {
+  cat("DIAGNOSTIC RUN, floor =", MIN_NETWORK_VESSELS,
+      "so figures are written with suffix", fig_suffix, "\n")
+}
 fishery_size_filtered <- fishery_size %>% filter(N_f >= MIN_NETWORK_VESSELS)
 surviving_fisheries <- fishery_size_filtered$Fishery
 held_pairs_filtered <- held_pairs %>% filter(Fishery %in% surviving_fisheries)
@@ -464,10 +481,11 @@ figure7 <- figure7_data %>%
   theme_minimal() +
   theme(legend.position = "bottom")
 
-ggsave(file.path(figure_dir, "figure7_switch_events_by_network_distance.png"),
+figure7_file <- paste0("figure7_switch_events_by_network_distance", fig_suffix, ".png")
+ggsave(file.path(figure_dir, figure7_file),
        figure7, width = 7, height = 5, dpi = 300)
 
-cat("Wrote figure7_switch_events_by_network_distance.png\n")
+cat("Wrote", figure7_file, "\n")
 
 # Figure 7b. Observed switches and the null pooled into ONE ranking (not
 # ranked separately) before computing a percentile, rank() gives low rank to
@@ -509,10 +527,11 @@ figure7b <- pooled_distances %>%
   theme_minimal() +
   theme(legend.position = "bottom")
 
-ggsave(file.path(figure_dir, "figure7b_switch_events_similarity_percentile.png"),
+figure7b_file <- paste0("figure7b_switch_events_similarity_percentile", fig_suffix, ".png")
+ggsave(file.path(figure_dir, figure7b_file),
        figure7b, width = 7, height = 5, dpi = 300)
 
-cat("Wrote figure7b_switch_events_similarity_percentile.png\n")
+cat("Wrote", figure7b_file, "\n")
 
 # ============================================================================
 # 7. Vessel-year distance-weighted switching intensity, descriptive summary

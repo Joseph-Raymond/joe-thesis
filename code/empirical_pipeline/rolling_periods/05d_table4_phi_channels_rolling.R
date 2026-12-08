@@ -2,14 +2,15 @@
 # that comes from shocks to a fixed portfolio and the part that comes from
 # the vessel moving its days, vessel grain
 #
-# THE QUESTION. Table 4-rolling finds that most of the CV-on-HHI relationship
-# runs through Phi. Phi is built from revenue shares, and a revenue share can
-# move for two reasons. The vessel can move days between fisheries, or a
-# fishery's revenue per day can rise or fall while the days stay put (prices,
-# catch rates, season length). Chapter 2 shows that the second channel alone
-# can give Phi a large share of the standardized coefficients with no
-# reallocation at all (phi_share_check.py in the repo root). So the Phi
-# coefficient by itself does not tell the two apart. This script splits Phi
+# THE QUESTION. Table 4-rolling finds that CV moves about three times as much
+# with Phi as with H_LR per unit, and that Phi carries about two-fifths of the
+# conventional slope by the FWL split (00_setup.R, fwl_point). Phi is built
+# from revenue shares, and a revenue share can move for two reasons. The
+# vessel can move days between fisheries, or a fishery's revenue per day can
+# rise or fall while the days stay put (prices, catch rates, season length).
+# Chapter 2 shows that the second channel alone can give Phi a large
+# coefficient with no reallocation at all (phi_share_check.py in the repo
+# root). So the Phi coefficient by itself does not tell the two apart. This script splits Phi
 # two ways and asks which piece carries the coefficient.
 #
 # PANEL A, PREDICTED BUY-AND-HOLD SPLIT. 12c_ builds Phi.BH, the Phi a vessel
@@ -63,8 +64,10 @@
 #     (7) the same with season-adjusted days
 # Each split column also reports a test that its two main pieces have the
 # same coefficient (Phi.BH against Phi.gap.matched, Phi.days against
-# Phi.rate). Standardized coefficients, as in 05b_'s Phi share, go to the
-# console and the summary CSV.
+# Phi.rate). Standardized coefficients go to the console and the summary CSV
+# as per-SD comparisons only. Their ratio is not a share of anything. The FWL
+# split of the Phi coefficient across the parts is in
+# table4_phi_channels_fwl_rolling.csv.
 #
 # HOW TO READ IT. If the coefficient sits mostly on Phi.gap.matched and
 # Phi.days, the "reallocation adds instability" reading of Table 4 holds. If
@@ -263,7 +266,7 @@ fe <- "prime.fishery.window + window.start"
 fit <- function(rhs, d) feols(as.formula(paste("rev.cv ~", rhs, "|", fe)), data = d, cluster = cl)
 
 # Every variable (the outcome too) standardized within the estimation sample,
-# as 05b_ does for the Phi share
+# for per-SD comparisons only (these are not shares, see phi_part_split below)
 fit_z <- function(rhs, d) {
   vars <- c("rev.cv", trimws(strsplit(rhs, "+", fixed = TRUE)[[1]]))
   fit(rhs, d %>% mutate(across(all_of(vars), ~ as.numeric(scale(.x)))))
@@ -341,12 +344,47 @@ print(etable(models, headers = console_headers,
 cat("\n===== Standardized (outcome and regressors scaled within each sample) =====\n")
 print(etable(models_z, signif.code = c("***" = 0.01, "**" = 0.05, "*" = 0.10)))
 
-# Table 4's own Phi share on each sample, to compare with 05b_'s headline
+# Table 4's FWL split of the conventional slope on each sample, to compare
+# with 05b_'s headline (fwl_point() in 00_setup.R). The old printout here was
+# the standardized ratio z.Phi / (z.H_LR + z.Phi), which is not a
+# decomposition of the conventional slope and was dropped. H_bar is rebuilt
+# as H_LR + Phi, which is exact on both panels.
 for (k in c("a1", "a3", "b1")) {
-  z <- coef(models_z[[k]])
-  cat("Standardized Phi share in", k, "(", specs[[k]]$header, ") -",
-      round(z[["Phi"]] / (z[["H_LR"]] + z[["Phi"]]), 3), "\n")
+  fp <- fwl_point(specs[[k]]$data %>% mutate(H_bar = H_LR + Phi) %>%
+                    filter(is.finite(rev.cv), is.finite(H_LR), is.finite(Phi)), fe)
+  cat("FWL split in", k, "(", specs[[k]]$header, ") - zeta1", round(fp[["zeta1"]], 4),
+      ", lambda.phi", round(fp[["lambda.phi"]], 4), ", Phi share of zeta1", round(fp[["share.phi"]], 3), "\n")
 }
+
+# FWL split of the Phi coefficient across the parts of each split. The parts
+# add up to Phi, so g2 from rev.cv ~ H_LR + Phi equals sum_k c_k * lambda_k,
+# where c_k is part k's coefficient in the split model and lambda_k is the
+# coefficient on Phi from part_k ~ H_LR + Phi (same rows, same fixed
+# effects), and the lambda_k add to 1. c_k * lambda_k / g2 is then part k's
+# share of the Phi coefficient. Standardized coefficients of the parts are
+# per-SD comparisons only and do not add up to anything.
+phi_part_split <- function(k) {
+  s <- specs[[k]]
+  parts <- setdiff(trimws(strsplit(s$rhs, "+", fixed = TRUE)[[1]]), "H_LR")
+  m_whole <- fit("H_LR + Phi", s$data)
+  m_split <- fit(s$rhs, s$data)
+  if (!identical(obs(m_whole), obs(m_split))) stop("phi_part_split: different rows in ", k)
+  d_used <- s$data[obs(m_whole), ]
+  lam <- sapply(parts, function(part) {
+    coef(feols(as.formula(paste(part, "~ H_LR + Phi |", fe)), data = d_used))[["Phi"]]
+  })
+  c_k <- coef(m_split)[parts]
+  g2 <- coef(m_whole)[["Phi"]]
+  if (abs(sum(c_k * lam) - g2) > 1e-6 * max(1, abs(g2))) {
+    warning("phi_part_split: contributions do not add up to g2 in ", k, " (do the parts sum to Phi?)")
+  }
+  tibble(model = k, header = s$header, part = parts, coef = unname(c_k), lambda = unname(lam),
+         contrib = unname(c_k * lam), g2 = g2, share.of.g2 = unname(c_k * lam) / g2)
+}
+phi_parts <- bind_rows(lapply(c("a2", "a4", "b2", "b3"), phi_part_split))
+print(phi_parts, n = Inf)
+write.csv(phi_parts, file.path(table_dir, "table4_phi_channels_fwl_rolling.csv"), row.names = FALSE)
+cat("Wrote table4_phi_channels_fwl_rolling.csv\n")
 for (k in names(tests)) {
   if (!is.null(tests[[k]])) {
     cat("Equal coefficients in", k, "-", paste(specs[[k]]$test, collapse = " vs "),

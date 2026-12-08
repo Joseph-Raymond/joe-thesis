@@ -54,7 +54,7 @@
 #      multi-fishery units, by H_bar quintile, the direct test of the bias
 #      story above
 #   5. Table 4's baseline slope, decomposed coefficients and standardized
-#      g2 share under each CV version, for the main-text (multi-fishery) and
+#      FWL Phi share of b1 under each CV version, for the main-text (multi-fishery) and
 #      pooled samples, with the same fixed effects and standard errors as
 #      05_table4_figure3.R, 05_table4_figure3_owner.R and their 05b_ twins
 #
@@ -221,12 +221,19 @@ gap_by_group <- function(analysis, label) {
 }
 
 # Table 4's baseline, decomposed and standardized decomposed models, once
-# per CV version, on the same rows. g2.share matches 05_/05b_'s own
-# definition, z.Phi / (z.H_LR + z.Phi).
+# per CV version, on the same rows. phi.share.fwl is Phi's share of b1 from
+# the FWL split in 00_setup.R (g2 * lambda.phi / b1). The old g2.share,
+# z.Phi / (z.H_LR + z.Phi), is not a decomposition of b1 and was dropped.
 refit_table4 <- function(data, fe, vcov_spec, grain, sample_label) {
   bind_rows(lapply(CV_VERSIONS, function(cv) {
     m_base <- feols(as.formula(paste(cv, "~ H_bar |", fe)), data = data, vcov = vcov_spec)
     m_dec  <- feols(as.formula(paste(cv, "~ H_LR + Phi |", fe)), data = data, vcov = vcov_spec)
+    # Same rows as m_base, so the split adds up even if this CV version is
+    # missing for some rows
+    m_lam  <- feols(as.formula(paste("Phi ~ H_bar |", fe)), data = data[obs(m_base), ], vcov = vcov_spec)
+    # The FWL split needs the same rows in both fits
+    if (nobs(m_lam) != nobs(m_base)) stop("refit_table4, the Phi ~ H_bar fit lost rows, ", sample_label)
+    if (!identical(obs(m_dec), obs(m_base))) stop("refit_table4, the decomposed fit used different rows, ", sample_label)
     data_z <- data %>%
       mutate(
         z.cv   = as.numeric(scale(.data[[cv]])),
@@ -245,7 +252,8 @@ refit_table4 <- function(data, fe, vcov_spec, grain, sample_label) {
       z.g1       = unname(coef(m_z)["z.H_LR"]),
       z.g2       = unname(coef(m_z)["z.Phi"])
     ) %>%
-      mutate(g2.share = z.g2 / (z.g1 + z.g2))
+      mutate(lambda.phi = unname(coef(m_lam)["H_bar"]),
+             phi.share.fwl = g2 * lambda.phi / b1)
   }))
 }
 

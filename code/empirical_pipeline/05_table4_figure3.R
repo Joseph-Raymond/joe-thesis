@@ -105,12 +105,13 @@ etable(
 
 print(etable(model_baseline, model_decomposed, model_baseline_std, model_decomposed_std))
 
-# Share of b1 that loads onto Phi rather than H_LR, only meaningful for the
-# standardized models since that is the scale on which the plan's "loads
-# onto Phi" language is defined.
-g2_share <- coef(model_decomposed_std)["z.Phi"] /
-  (coef(model_decomposed_std)["z.H_LR"] + coef(model_decomposed_std)["z.Phi"])
-cat("Standardized share of the decomposed slope loading onto Phi:", round(g2_share, 3), "\n")
+# FWL split of the conventional slope b1 (see fwl_point() in 00_setup.R).
+# This replaces the old standardized ratio z.g2 / (z.g1 + z.g2), which is not
+# a decomposition of b1 and should not be reported as Phi's share. With one
+# row per vessel the cluster bootstrap is a plain row bootstrap.
+fwl_lifetime <- fwl_split(vessel_multi, "prime.fishery", "Vessel.ADFG.Number",
+                          label = "Lifetime vessels (lifetime Table 4 col 2)")
+print(fwl_lifetime %>% select(label, stat, estimate, boot.se), n = Inf)
 
 # ----------------------------------------------------------------------
 # Robustness. Same four models on the full pooled sample (specialists and
@@ -141,6 +142,14 @@ etable(
 
 cat("Wrote table4_decomposition_regression.tex (multi-fishery vessels, main text)",
     "and table4_decomposition_regression_pooled.tex (all vessels, robustness)\n")
+
+fwl_lifetime <- bind_rows(
+  fwl_lifetime,
+  fwl_split(vessel_analysis, "prime.fishery", "Vessel.ADFG.Number",
+            label = "Lifetime vessels, specialists included (pooled lifetime Table 4 col 2)")
+)
+write.csv(fwl_lifetime, file.path(table_dir, "table4_fwl_split_lifetime.csv"), row.names = FALSE)
+cat("Wrote table4_fwl_split_lifetime.csv\n")
 
 # ============================================================================
 # Figure 3. Passive buy-and-hold benchmark vs realized CV
