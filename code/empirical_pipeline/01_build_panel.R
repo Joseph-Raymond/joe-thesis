@@ -646,8 +646,11 @@ fished_vessel_fishery_year <- catch_data_temp %>%
     revenue      = sum(CFEC.Value..Detail., na.rm = TRUE),
     # File.Number here must be the PERMIT HOLDER's filing number
     # (CFEC.Permit.Holder.Filing.Number), not the vessel owner's
-    # (CFEC.Vessel.Owner.Filing.Number). The owner-level panel below joins
-    # this to held_owner_fishery, which is keyed on the permit register's own
+    # (CFEC.Vessel.Owner.Filing.Number). first() keeps only one holder per
+    # vessel, fishery and year, so since 2026-12-08 the owner-level panel
+    # (Section 7) no longer uses this column and credits holders from the
+    # tickets directly. It is kept for the register-versus-ticket prints in
+    # Section 7. The owner-level panel is keyed on the permit register's own
     # File.Number, i.e. the permit holder. The permit holder and the vessel
     # owner are not always the same person, so joining on the vessel-owner ID
     # would silently misattribute fished revenue whenever they differ. CHECK
@@ -1356,10 +1359,35 @@ cat("owner_year_held_sec4_entry - share of sec4 held fishery-years that are limi
     round(sum(owner_year_held_sec4_entry$n.held.fishery.sec4.halsab) /
             sum(owner_year_held_sec4$n.held.fishery.sec4), 4), "\n")
 
-fished_owner_fishery_year <- fished_vessel_fishery_year %>%
+# Each permit holder is credited with the landings made under their own
+# filing number, whatever vessel they were made from. Until 2026-12-08 this
+# was built from fished_vessel_fishery_year, which keeps one holder per
+# vessel, fishery and year (the first() in Section 2). When several holders
+# landed from one boat (quota holders on one halibut, sablefish or crab
+# vessel, Bristol Bay dual permits) only one was credited, with the whole
+# boat's revenue, and the rest read as held but unfished.
+# diagnostic_owner_holder_attribution.R measured it. 12 percent of
+# vessel-fishery-years have more than one holder, carrying 39 percent of
+# revenue, and B06B's unused share of held owner-years falls from 52 to 24
+# percent under this version, the same as CFEC's permit-serial count.
+# catch_data_temp is the same cleaned ticket table that
+# fished_vessel_fishery_year is built from (trimmed to MAX_YEAR in Section
+# 2b), so total revenue is unchanged and only moves between holders.
+fished_owner_fishery_year <- catch_data_temp %>%
+  filter(!is.na(CFEC.Permit.Holder.Filing.Number)) %>%
+  group_by(File.Number = CFEC.Permit.Holder.Filing.Number, Batch.Year, Fishery) %>%
+  summarise(revenue = sum(CFEC.Value..Detail., na.rm = TRUE), .groups = "drop")
+
+fished_owner_fishery_year_one_holder <- fished_vessel_fishery_year %>%
   filter(!is.na(File.Number)) %>%
   group_by(File.Number, Batch.Year, Fishery) %>%
   summarise(revenue = sum(revenue, na.rm = TRUE), .groups = "drop")
+cat("Owner fished fishery-years, by holder", nrow(fished_owner_fishery_year),
+    ", under the old one-holder-per-vessel rule", nrow(fished_owner_fishery_year_one_holder),
+    "| total nominal revenue, by holder", round(sum(fished_owner_fishery_year$revenue)),
+    ", old rule", round(sum(fished_owner_fishery_year_one_holder$revenue)),
+    "(diagnostic_owner_holder_attribution.R found the two totals equal)\n")
+rm(fished_owner_fishery_year_one_holder)
 
 owner_fishery_year <- held_owner_fishery %>%
   full_join(fished_owner_fishery_year, by = c("File.Number", "Batch.Year", "Fishery")) %>%
@@ -1460,10 +1488,19 @@ held_owner_permit <- permit_register_raw %>%
   distinct(File.Number, Batch.Year, Fishery, CFEC.Permit.Serial.Number) %>%
   mutate(held = TRUE)
 
-fished_owner_permit_year <- fished_vessel_permit_year %>%
-  filter(!is.na(File.Number)) %>%
-  group_by(File.Number, Batch.Year, Fishery, CFEC.Permit.Serial.Number) %>%
-  summarise(revenue = sum(revenue, na.rm = TRUE), .groups = "drop")
+# Credited by the holder on each ticket, as for fished_owner_fishery_year
+# above. Within one permit serial the holder rarely changes (a transfer
+# during the year), so this moves little, but it keeps the two owner grains
+# on the same rule.
+fished_owner_permit_year <- catch_data_temp %>%
+  filter(!is.na(CFEC.Permit.Serial.Number), !is.na(CFEC.Permit.Holder.Filing.Number)) %>%
+  group_by(File.Number = CFEC.Permit.Holder.Filing.Number, Batch.Year, Fishery,
+           CFEC.Permit.Serial.Number) %>%
+  summarise(revenue = sum(CFEC.Value..Detail., na.rm = TRUE), .groups = "drop")
+cat("Owner permit-years with landings, by holder", nrow(fished_owner_permit_year),
+    ", under the old one-holder-per-vessel rule",
+    nrow(distinct(filter(fished_vessel_permit_year, !is.na(File.Number)),
+                  File.Number, Batch.Year, Fishery, CFEC.Permit.Serial.Number)), "\n")
 
 # Permit-serial grain, kept as its own object (not just piped straight into
 # the group_by/summarise below) so 04f_table_wedge_by_transfer.R can join
