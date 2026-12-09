@@ -66,8 +66,20 @@ fig1_wide <- fig1_data %>%
 write.csv(fig1_wide, file.path(table_dir, "figure1_unused_share_timeseries.csv"), row.names = FALSE)
 cat("Wrote figure1_unused_share_timeseries.csv to", table_dir, "\n")
 
+# Years shaded in Figure 1. Compared with CFEC's published permit counts
+# (diagnostic_external_benchmark_bit.R), our tickets record about 9 percent
+# fewer fished permits in 1991 to 1995 and about 4 percent fewer in 1996 to
+# 1999, while held counts match. From 2000 on the fished counts match too.
+# Missing tickets make held permits look unfished, so the shaded unused shares
+# are likely too high. Added 2026-12-08 for the committee revision.
+FIG1_SHORT_TICKET_YEARS <- c(1991, 1999)
+
 figure1 <- fig1_data %>%
   ggplot(aes(x = Batch.Year, y = mean_unused_share, color = measure)) +
+  annotate("rect", xmin = FIG1_SHORT_TICKET_YEARS[1] - 0.5, xmax = FIG1_SHORT_TICKET_YEARS[2] + 0.5,
+           ymin = -Inf, ymax = Inf, fill = "grey85", alpha = 0.6) +
+  annotate("text", x = mean(FIG1_SHORT_TICKET_YEARS), y = -Inf, vjust = -0.6, size = 3,
+           colour = "grey30", lineheight = 0.9, label = "Fewer tickets\nthan CFEC counts") +
   geom_line(linewidth = 0.8) +
   facet_wrap(~ panel, ncol = 2) +
   labs(
