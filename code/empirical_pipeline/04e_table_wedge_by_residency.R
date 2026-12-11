@@ -145,9 +145,13 @@ residency_table_headers <- c(
   "\\shortstack{Permits held\\\\per owner-year}"
 )
 
+# Residency codes written out in the table (a committee member asked for
+# this on the v4 PDF, 2026-12-10). A code not in this list prints as is.
+RESIDENCY_LABELS <- c(R = "Resident", N = "Nonresident", U = "Unknown")
+
 residency_table_rows <- function(wedge) {
   sprintf("%s & %s & %.4f & %.4f & %.4f & %.4f \\\\",
-          wedge$residency,
+          coalesce(unname(RESIDENCY_LABELS[wedge$residency]), wedge$residency),
           formatC(wedge$n.owner.years, big.mark = ",", format = "d"),
           wedge$unused.count.share.with,
           wedge$unused.count.share.without,

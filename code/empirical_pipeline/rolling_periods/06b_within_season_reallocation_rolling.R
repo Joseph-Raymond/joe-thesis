@@ -160,10 +160,16 @@ table6_dict.rolling <- c(
   mean.active.weeks.window       = "Active weeks (window mean)"
 )
 
+# TABLE4_DICT (00_setup.R) gives the outcomes, fixed effects and clustering
+# note the same labels as Tables 3 and 4 ("$\Phi$", "Revenue CV", "Primary
+# fishery", "Window start year", "Vessel"). Without it the tex file showed
+# the raw names (rev.cv, prime.fishery.window, Vessel.ADFG.Number), which a
+# committee member flagged in the v4 PDF (2026-12-10). etable merges the
+# repeated headers into one spanning header over each pair of columns.
 etable(
   m_phi_switching_roll, m_cv_switching_roll, m_phi_switching_vfe_roll, m_cv_switching_vfe_roll,
-  headers = c("Phi", "rev.cv", "Phi (vessel FE)", "rev.cv (vessel FE)"),
-  dict = table6_dict.rolling,
+  headers = c("Primary-fishery FE", "Primary-fishery FE", "Vessel FE", "Vessel FE"),
+  dict = c(TABLE4_DICT, table6_dict.rolling),
   tex = TRUE,
   file = file.path(table_dir, "table6_annual_instability_on_within_season_switching_rolling.tex"),
   replace = TRUE
@@ -177,6 +183,24 @@ print(etable(
 cat("Wrote table6_annual_instability_on_within_season_switching_rolling.tex\n")
 cat("Table 6-rolling N (vessel-windows):", nrow(table6_data.rolling),
     " distinct vessels:", n_distinct(table6_data.rolling$Vessel.ADFG.Number), "\n")
+
+# Mean, SD and quartiles of the outcomes and regressors in the Table 6-rolling
+# sample (Table 5 in the v5 PDF), so the text can say how large the switching
+# coefficients are relative to typical values of Phi, CV and switching. A
+# committee member asked "how do I know what is small" about this paragraph
+# (2026-12-10). Reads only table6_data.rolling, overwrites nothing else.
+table6_sample_summary.rolling <- table6_data.rolling %>%
+  select(Phi, rev.cv, within.season.switching.window, mean.active.weeks.window) %>%
+  pivot_longer(everything(), names_to = "variable", values_to = "value") %>%
+  group_by(variable) %>%
+  summarise(n = sum(!is.na(value)),
+            mean = mean(value, na.rm = TRUE), sd = sd(value, na.rm = TRUE),
+            p25 = quantile(value, 0.25, na.rm = TRUE), median = median(value, na.rm = TRUE),
+            p75 = quantile(value, 0.75, na.rm = TRUE), .groups = "drop")
+print(table6_sample_summary.rolling)
+write.csv(table6_sample_summary.rolling,
+          file.path(table_dir, "table6_sample_summary_rolling.csv"), row.names = FALSE)
+cat("Wrote table6_sample_summary_rolling.csv\n")
 
 # ============================================================================
 # 3. Mandatory stride-6 phase check (design Section 2.2, Layer 3), on the

@@ -270,7 +270,10 @@ figure11 <- idle_overlap %>%
     # in the caption, not this subtitle.
     title = "Held-but-unfished gap, by seasonal overlap",
     subtitle = "Overlap between the idle permit and the vessel's own season",
-    x = "Seasonal overlap between the idle permit and the vessel's fished fisheries that year",
+    # Wrapped so it fits inside the saved image (its end ran off the right
+    # edge, WCAG 2.1 AA check 2026-12-11).
+    x = paste(strwrap("Seasonal overlap between the idle permit and the vessel's fished fisheries that year",
+                      width = 66), collapse = "\n"),
     y = "Held-but-unfished vessel-fishery-years"
   ) +
   theme_minimal()

@@ -203,18 +203,24 @@ fig3_data.rolling <- vessel_analysis.rolling %>%
 cat("Vessel-windows with a computable passive benchmark:", nrow(fig3_data.rolling),
     " of which single-fishery specialists (window):", sum(fig3_data.rolling$is.specialist.window), "\n")
 
+# Wraps long titles and labels so they fit inside the saved image (some ran
+# off the right edge, WCAG 2.1 AA check 2026-12-11). Widths were measured in
+# DejaVu Sans, the server's default font.
+wrap_text <- function(x, width) paste(strwrap(x, width = width), collapse = "\n")
+
 figure3.rolling <- fig3_data.rolling %>%
   filter(!is.specialist.window) %>%
   ggplot(aes(x = passive.cv, y = rev.cv)) +
   geom_point(alpha = 0.08, size = 0.6, color = "steelblue") +
   geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "firebrick") +
   labs(
-    title = "Realized revenue CV versus a passive buy-and-hold benchmark (rolling)",
-    subtitle = "Multi-fishery vessel-windows, window-local weights, one point per eligible (vessel, window)",
+    title = wrap_text("Realized revenue CV versus a passive buy-and-hold benchmark (rolling)", 60),
+    subtitle = wrap_text("Multi-fishery vessel-windows, window-local weights, one point per eligible (vessel, window)", 72),
     x = "Passive benchmark CV (buy-and-hold, window-local weights)",
     y = "Realized revenue CV"
   ) +
-  theme_minimal()
+  theme_minimal() +
+  theme(plot.title.position = "plot")
 
 ggsave(file.path(figure_dir, "figure3_passive_benchmark_rolling.png"),
        figure3.rolling, width = 7, height = 6, dpi = 300)
@@ -402,14 +408,25 @@ figure4b_labels <- c(expression(italic(g)[1] ~ (italic(H)^{LR})),
 figure4b.rolling <- decomposition_path_long.rolling %>%
   ggplot(aes(x = window.start, y = estimate, color = coefficient, fill = coefficient)) +
   geom_ribbon(aes(ymin = estimate - 1.96 * se, ymax = estimate + 1.96 * se), alpha = 0.15, color = NA) +
-  geom_line() +
-  geom_point(size = 1.2) +
-  scale_color_discrete(breaks = figure4b_breaks, labels = figure4b_labels) +
-  scale_fill_discrete(breaks = figure4b_breaks, labels = figure4b_labels) +
+  geom_line(aes(linetype = coefficient)) +
+  geom_point(aes(shape = coefficient), size = 1.6) +
+  # steelblue (4.1:1) and firebrick (6.7:1) instead of ggplot's default hues
+  # (2.3 and 2.8:1 against white), and the two series also differ by line type
+  # and point shape, so they are not told apart by color alone (WCAG 2.1 AA).
+  # All four scales share breaks and labels so ggplot keeps one merged legend.
+  scale_color_manual(values = c("g1 (H_LR)" = "steelblue", "g2 (Phi)" = "firebrick"),
+                     breaks = figure4b_breaks, labels = figure4b_labels) +
+  scale_fill_manual(values = c("g1 (H_LR)" = "steelblue", "g2 (Phi)" = "firebrick"),
+                    breaks = figure4b_breaks, labels = figure4b_labels) +
+  scale_linetype_manual(values = c("g1 (H_LR)" = "solid", "g2 (Phi)" = "dashed"),
+                        breaks = figure4b_breaks, labels = figure4b_labels) +
+  scale_shape_manual(values = c("g1 (H_LR)" = 16, "g2 (Phi)" = 17),
+                     breaks = figure4b_breaks, labels = figure4b_labels) +
   labs(
     title = "Decomposition coefficients, by rolling window",
     subtitle = "Separate cross-sectional fit per window, multi-fishery vessel-windows only, 95% CI ribbon",
-    x = "Window start year", y = "Coefficient (levels)", color = NULL, fill = NULL
+    x = "Window start year", y = "Coefficient (levels)", color = NULL, fill = NULL,
+    linetype = NULL, shape = NULL
   ) +
   theme_minimal()
 

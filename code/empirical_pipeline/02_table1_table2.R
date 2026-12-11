@@ -57,7 +57,7 @@ owner_attrition <- owner_summary %>%
 # rather than needing Table 3 to see the panel at the owner grain at all.
 table1 <- tibble(
   Statistic = c(
-    "Panel-years",
+    "Unit-years",
     "Distinct units",
     "Fisheries held per unit-year, mean (median)",
     "Fisheries fished per unit-year, mean (median)",
@@ -102,11 +102,18 @@ table1 <- tibble(
 )
 
 print(table1)
+# A "Unit" header spans the Vessel and Owner columns, so the rows' "unit"
+# reads as a vessel in one column and a permit holder in the other (a
+# committee member asked for this on the v4 PDF, 2026-12-10). The top rule
+# moves into add.to.row so it sits above the new header, not below it.
 print(xtable(table1,
              caption = paste0("Panel summary statistics, vessel versus owner, ", year_range[1], "-", year_range[2]),
              label = "tab:ch3-table1"),
       file = file.path(table_dir, "table1_summary_stats.tex"),
-      include.rownames = FALSE)
+      include.rownames = FALSE,
+      hline.after = c(0, nrow(table1)),
+      add.to.row = list(pos = list(-1),
+                        command = "  \\hline\n & \\multicolumn{2}{c}{Unit} \\\\\n  \\cline{2-3}\n"))
 
 # ============================================================================
 # Table 2. Data-quality diagnostics

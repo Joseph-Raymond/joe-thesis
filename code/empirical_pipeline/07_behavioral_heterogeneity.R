@@ -778,6 +778,11 @@ etable(
   replace = TRUE
 )
 
+# Wraps long titles and labels so they fit inside the saved image (some ran
+# off the right edge, WCAG 2.1 AA check 2026-12-11). Widths were measured in
+# DejaVu Sans, the server's default font.
+wrap_text <- function(x, width) paste(strwrap(x, width = width), collapse = "\n")
+
 figure9_appendix <- phi_sorted_slopes %>%
   ggplot(aes(x = vessel.type, y = slope)) +
   geom_hline(data = chapter2_slopes, aes(yintercept = slope), linetype = "dashed", color = "gray60") +
@@ -785,11 +790,12 @@ figure9_appendix <- phi_sorted_slopes %>%
   labs(
     # Why this reads as corroboration rather than a caution (see the
     # comment above this section) belongs in the caption.
-    title = "Same exercise, sorted on Phi instead of turnover",
-    subtitle = "A check against the generic mechanical-sort artifact, not a second result",
+    title = wrap_text("Same exercise, sorted on Phi instead of turnover", 60),
+    subtitle = wrap_text("A check against the generic mechanical-sort artifact, not a second result", 64),
     x = NULL, y = "Estimated slope, log(rev.cv) ~ H_bar"
   ) +
-  theme_minimal()
+  theme_minimal() +
+  theme(plot.title.position = "plot")
 
 ggsave(file.path(figure_dir, "figure9_appendix_phi_sorted.png"),
        figure9_appendix, width = 6, height = 5, dpi = 300)

@@ -263,7 +263,21 @@ if (file.exists(vessel_register_path)) {
   # after a committee reader asked how many 60-foot-and-over vessels sit
   # behind boxes like diving and hand picking (16 in the all-permits panel).
   # Both layers use the same position_dodge so the labels sit over their box.
-  plot_figure2 <- function(df, subtitle, file_name, panel_col = NULL, height = 5.5, min_n = 10) {
+  #
+  # Accessibility (UC Davis requires WCAG 2.1 AA, 2026-12-11). The counts
+  # printed at size 1.5 came out near 3pt in the thesis, too small to read
+  # and invisible to a screen reader, so they are off by default and
+  # write_figure2_counts_table() below puts the same counts in a LaTeX table
+  # for the appendix. Set FIG2_SHOW_COUNTS <- TRUE to draw them again. The
+  # fill also changed from ggplot's default hues (2.3 to 2.9:1 against white,
+  # told apart by hue alone) to light-to-dark YlGnBu, so vessel length reads
+  # as lightness, in order, without relying on color vision. Every box keeps
+  # its black outline and the darkest fill still leaves the black median
+  # line at 4.8:1.
+  FIG2_SHOW_COUNTS <- FALSE
+  FIG2_FILLS <- c("#ffffcc", "#a1dab4", "#41b6c4", "#2c7fb8")  # RColorBrewer YlGnBu, lightest four of 5 classes
+  plot_figure2 <- function(df, subtitle, file_name, panel_col = NULL, height = 5.5, min_n = 10,
+                           show_counts = FIG2_SHOW_COUNTS) {
     group_cols <- c("gear_class", "length.bin", panel_col)
     box_n <- df %>% count(across(all_of(group_cols)), name = "box.n")
     cat("Boxes dropped from", file_name, "for fewer than", min_n, "vessel-gear pairs -",
@@ -275,9 +289,8 @@ if (file.exists(vessel_register_path)) {
     fig <- df %>%
       ggplot(aes(x = gear_class, y = mean.unused.count.share, fill = length.bin)) +
       geom_boxplot(outlier.size = 0.5, linewidth = 0.3, position = dodge) +
-      geom_text(data = label_df, aes(x = gear_class, y = 1.07, label = box.n, group = length.bin),
-                position = dodge, size = 1.5, angle = 90, hjust = 0, inherit.aes = FALSE) +
-      scale_y_continuous(breaks = seq(0, 1, 0.25), limits = c(0, 1.2)) +
+      scale_fill_manual(values = FIG2_FILLS) +
+      scale_y_continuous(breaks = seq(0, 1, 0.25), limits = c(0, if (show_counts) 1.2 else 1)) +
       labs(
         title = "Distribution of the unused permit share across vessels",
         subtitle = subtitle,
@@ -285,6 +298,12 @@ if (file.exists(vessel_register_path)) {
       ) +
       theme_minimal() +
       theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+    if (show_counts) {
+      fig <- fig +
+        geom_text(data = label_df, aes(x = gear_class, y = 1.07, label = box.n, group = length.bin),
+                  position = dodge, size = 1.5, angle = 90, hjust = 0, inherit.aes = FALSE)
+    }
 
     if (!is.null(panel_col)) fig <- fig + facet_wrap(vars(.data[[panel_col]]), ncol = 1)
 
@@ -313,6 +332,44 @@ if (file.exists(vessel_register_path)) {
 
   plot_figure2(fig2_two_panel, FIG2_SUBTITLE, "figure2_unused_share_distribution.png",
                panel_col = "panel", height = 10)
+
+  # Counts behind each box of the two-panel Figure 2, as a LaTeX table for the
+  # appendix (replaces the in-plot labels, see FIG2_SHOW_COUNTS above). One row
+  # per gear class, the four length bins for each panel side by side. Boxes
+  # under min_n are not drawn in the figure, so their counts are marked.
+  write_figure2_counts_table <- function(df, file_name, min_n = 10) {
+    counts <- df %>%
+      count(panel, gear_class, length.bin, name = "n") %>%
+      mutate(cell = case_when(n < min_n ~ paste0(n, "$^{\\dagger}$"),
+                              TRUE ~ format(n, big.mark = ",", trim = TRUE)))
+    bins <- levels(droplevels(df$length.bin))
+    panels <- levels(df$panel)
+    wide <- counts %>%
+      select(panel, gear_class, length.bin, cell) %>%
+      mutate(key = paste(panel, length.bin, sep = "|")) %>%
+      select(-panel, -length.bin) %>%
+      pivot_wider(names_from = key, values_from = cell, values_fill = "--") %>%
+      arrange(gear_class)
+    col_order <- as.vector(outer(bins, panels, function(b, p) paste(p, b, sep = "|")))
+    for (k in setdiff(col_order, names(wide))) wide[[k]] <- "--"
+    body <- apply(wide, 1, function(r) paste(c(as.character(r[["gear_class"]]), r[col_order]),
+                                             collapse = " & "))
+    lines <- c(
+      paste0("\\begin{tabular}{l", strrep("r", 2 * length(bins)), "}"),
+      "\\toprule",
+      paste0(" & ", paste0("\\multicolumn{", length(bins), "}{c}{", panels, "}", collapse = " & "), " \\\\"),
+      paste0("\\cmidrule(lr){2-", 1 + length(bins), "}\\cmidrule(lr){", 2 + length(bins), "-",
+             1 + 2 * length(bins), "}"),
+      paste0("Gear class & ", paste(rep(bins, length(panels)), collapse = " & "), " \\\\"),
+      "\\midrule",
+      paste0(body, " \\\\"),
+      "\\bottomrule",
+      "\\end{tabular}"
+    )
+    writeLines(lines, file.path(table_dir, file_name))
+    cat("Wrote", file_name, "to", table_dir, "\n")
+  }
+  write_figure2_counts_table(fig2_two_panel, "table_figure2_n_per_box.tex")
 
   # Single-panel versions, kept for reference but not used in the writeup.
   plot_figure2(fig2_open, paste("Open-entry fisheries only.", FIG2_SUBTITLE),

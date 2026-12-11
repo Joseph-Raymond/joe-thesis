@@ -240,6 +240,11 @@ run_bh_bin_summary <- function(binned_df) {
 # while viridis coloring is kept (not reverted to a two-color palette) so
 # the color legend still reads directly as the reallocation-intensity
 # gradient facet_wrap's panel strips alone would not visually convey.
+# Wraps long titles and labels so they fit inside the saved image (some ran
+# off the right edge, WCAG 2.1 AA check 2026-12-11). Widths were measured in
+# DejaVu Sans, the server's default font.
+wrap_text <- function(x, width) paste(strwrap(x, width = width), collapse = "\n")
+
 fig_a_data.rolling <- fig_bh_data.rolling %>%
   filter(!is.specialist.window) %>%
   mutate(phi.quartile = factor(ntile(Phi, 4), levels = 1:4, labels = paste0("Q", 1:4)))
@@ -251,18 +256,22 @@ figure3_predicted_bh_effort.rolling <- fig_a_data.rolling %>%
   scale_x_log10() +
   scale_y_log10() +
   facet_wrap(~ phi.quartile) +
-  scale_color_viridis_d(name = "Reallocation\nintensity\n(Phi quartile)") +
+  # end = 0.55 stops viridis at teal (#1E9C89, 3.4:1 against white). The full
+  # scale ended in yellow at 1.3:1, which failed the WCAG 2.1 AA contrast check.
+  # Each quartile has its own panel, so color is not the only cue.
+  scale_color_viridis_d(name = "Reallocation\nintensity\n(Phi quartile)", end = 0.55) +
   labs(
-    title = "Predicted vs actual revenue, single held-out year, effort-based buy-and-hold benchmark (rolling)",
-    subtitle = paste0(
+    title = wrap_text("Predicted vs actual revenue, single held-out year, effort-based buy-and-hold benchmark (rolling)", 75),
+    subtitle = wrap_text(paste0(
       "Multi-fishery vessel-windows, dollars for the window's 6th (held-out) year only, ",
       "predictions require at least 3 lookback years of valid vessel-to-fleet ratio, ",
       "NOT a coefficient of variation, log-log axes, faceted by Phi quartile"
-    ),
-    x = "Predicted revenue, window's 6th year (fixed effort x fleet leave-one-out rate x vessel ratio), log scale",
+    ), 90),
+    x = wrap_text("Predicted revenue, window's 6th year (fixed effort x fleet leave-one-out rate x vessel ratio), log scale", 66),
     y = "Actual revenue, window's 6th year (matching fisheries only), log scale"
   ) +
-  theme_minimal()
+  theme_minimal() +
+  theme(plot.title.position = "plot")
 
 ggsave(file.path(figure_dir, "figure3_predicted_bh_effort_rolling.png"),
        figure3_predicted_bh_effort.rolling, width = 8, height = 7, dpi = 300)
@@ -310,17 +319,18 @@ figure3b_predicted_bh_effort.rolling <- gap_by_phi_bh.rolling %>%
   ) +
   scale_color_manual(values = c("TRUE" = "gray40", "FALSE" = "steelblue"), guide = "none") +
   labs(
-    title = "Absolute relative deviation from the effort-based buy-and-hold benchmark (rolling)",
-    subtitle = paste0(
+    title = wrap_text("Absolute relative deviation from the effort-based buy-and-hold benchmark (rolling)", 64),
+    subtitle = wrap_text(paste0(
       "By reallocation intensity (Phi), single held-out year per window, two-stage vessel-clustered bin SEs, ",
       "predictions require at least 3 lookback years of valid vessel-to-fleet ratio, NOT a CV difference, ",
       "see this script's header note, and see diagnostic 3 (console) for a lookback-",
       "depth confound check before reading this gradient as pure reallocation"
-    ),
+    ), 80),
     x = "Reallocation intensity (Phi), specialists then increasing bins",
     y = "Mean |actual - predicted| / predicted"
   ) +
-  theme_minimal()
+  theme_minimal() +
+  theme(plot.title.position = "plot")
 
 ggsave(file.path(figure_dir, "figure3b_gap_by_phi_predicted_bh_effort_rolling.png"),
        figure3b_predicted_bh_effort.rolling, width = 7, height = 5, dpi = 300)

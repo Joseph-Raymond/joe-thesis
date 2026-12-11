@@ -470,13 +470,31 @@ figure7_data <- bind_rows(
     transmute(net.distance, weight = null.weight, source = "Within-vessel-year candidate pairs (null)")
 )
 
+# Accessibility (WCAG 2.1 AA check 2026-12-11). The two series used to be
+# overlaid pastel fills at alpha 0.5 (pink 1.7:1 against white), told apart by
+# color alone. Now the null is solid grey bars (grey55, 3.4:1) and the observed
+# switches are firebrick bar outlines (6.7:1) drawn over them, so the two
+# differ by fill versus outline as well as by color. Both layers bin on the
+# same trained x range, so the bins line up exactly as before, and each is
+# still density-normalized on its own.
+FIG7_OBS <- "Observed switch events"
+FIG7_NULL <- "Within-vessel-year candidate pairs (null)"
+fig7_layers <- list(
+  geom_histogram(data = function(d) filter(d, source == FIG7_NULL), aes(fill = source),
+                 bins = 30, color = "white"),
+  geom_histogram(data = function(d) filter(d, source == FIG7_OBS), aes(color = source),
+                 bins = 30, fill = NA, linewidth = 0.6),
+  scale_fill_manual(values = setNames("grey55", FIG7_NULL)),
+  scale_color_manual(values = setNames("firebrick", FIG7_OBS))
+)
+
 figure7 <- figure7_data %>%
-  ggplot(aes(x = net.distance, weight = weight, fill = source, y = after_stat(density))) +
-  geom_histogram(bins = 30, position = "identity", alpha = 0.5, color = "white") +
+  ggplot(aes(x = net.distance, weight = weight, y = after_stat(density))) +
+  fig7_layers +
   labs(
     title = "Observed fishery switches vs. a within-vessel-year null",
     subtitle = "Network distance = 1 - Jaccard co-participation similarity",
-    x = "Network distance", y = "Density", fill = NULL
+    x = "Network distance", y = "Density", fill = NULL, color = NULL
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")
@@ -516,13 +534,13 @@ pooled_distances <- figure7_data %>%
   mutate(distance.percentile = rank(net.distance) / n())
 
 figure7b <- pooled_distances %>%
-  ggplot(aes(x = distance.percentile, weight = weight, fill = source, y = after_stat(density))) +
-  geom_histogram(bins = 30, position = "identity", alpha = 0.5, color = "white") +
+  ggplot(aes(x = distance.percentile, weight = weight, y = after_stat(density))) +
+  fig7_layers +
   scale_x_continuous(limits = c(0, 1)) +
   labs(
     title = "Same comparison, network-distance percentile",
     subtitle = "0 = most similar pair, 1 = least similar, pooled before ranking",
-    x = "Network-distance percentile (observed + null pooled)", y = "Density", fill = NULL
+    x = "Network-distance percentile (observed + null pooled)", y = "Density", fill = NULL, color = NULL
   ) +
   theme_minimal() +
   theme(legend.position = "bottom")
